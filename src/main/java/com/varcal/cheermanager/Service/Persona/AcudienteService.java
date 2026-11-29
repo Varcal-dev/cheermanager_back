@@ -12,7 +12,7 @@ import com.varcal.cheermanager.Service.Clubes.RolesPlantilla;
 import com.varcal.cheermanager.Utils.ClaveTemporal;
 import com.varcal.cheermanager.repository.Auth.RolRepository;
 import com.varcal.cheermanager.repository.Auth.UserRepository;
-import com.varcal.cheermanager.tenant.TenantLookupRepository;
+import com.varcal.cheermanager.Tenant.TenantLookupRepository;
 import com.varcal.cheermanager.Models.Personas.Deportista;
 import com.varcal.cheermanager.Models.Personas.DeportistaAcudiente;
 import com.varcal.cheermanager.repository.Consentimientos.ConsentimientoRepository;

@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.varcal.cheermanager.Service.Clubes.WompiService;
 import com.varcal.cheermanager.Utils.RequiresPermission;
 import com.varcal.cheermanager.Utils.SinPermisoEspecifico;
-import com.varcal.cheermanager.tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantContext;
 
 /**
  * Pago en linea de la suscripcion con Wompi (V46).

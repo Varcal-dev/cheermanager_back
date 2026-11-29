@@ -23,8 +23,8 @@ import com.varcal.cheermanager.repository.Auth.UserRepository;
 import com.varcal.cheermanager.security.JwtUtil;
 import com.varcal.cheermanager.security.TokenBlacklistService;
 import com.varcal.cheermanager.repository.Clubes.ClubRepository;
-import com.varcal.cheermanager.tenant.TenantContext;
-import com.varcal.cheermanager.tenant.TenantLookupRepository;
+import com.varcal.cheermanager.Tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantLookupRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

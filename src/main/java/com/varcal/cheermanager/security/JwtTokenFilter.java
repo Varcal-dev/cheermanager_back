@@ -23,7 +23,7 @@ import com.varcal.cheermanager.Service.Auth.UsuarioService;
 import com.varcal.cheermanager.repository.Clubes.ClubRepository;
 import com.varcal.cheermanager.Service.Clubes.FuncionesService;
 import com.varcal.cheermanager.Service.Clubes.SuscripcionService;
-import com.varcal.cheermanager.tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantContext;
 
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;

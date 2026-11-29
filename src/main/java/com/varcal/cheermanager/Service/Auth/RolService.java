@@ -1,6 +1,6 @@
 package com.varcal.cheermanager.Service.Auth;
 
-import com.varcal.cheermanager.tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantContext;
 
 import com.varcal.cheermanager.Service.Clubes.RolesPlantilla;
 

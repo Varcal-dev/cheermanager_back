@@ -32,7 +32,7 @@ import com.varcal.cheermanager.repository.Personas.AcudienteRepository;
 import com.varcal.cheermanager.repository.Personas.EstadoPersonaRepository;
 import com.varcal.cheermanager.repository.Personas.GeneroRepository;
 import com.varcal.cheermanager.repository.Personas.PersonaRepository;
-import com.varcal.cheermanager.tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantContext;
 
 /**
  * Importacion masiva de deportistas (y de su acudiente principal) desde un CSV.

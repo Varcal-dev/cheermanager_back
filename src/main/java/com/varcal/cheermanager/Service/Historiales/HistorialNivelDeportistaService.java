@@ -12,7 +12,7 @@ import com.varcal.cheermanager.Models.Historiales.HistorialNivelDeportista;
 import com.varcal.cheermanager.Models.Personas.Deportista;
 import com.varcal.cheermanager.repository.Historiales.HistorialNivelDeportistaRepository;
 import com.varcal.cheermanager.repository.Personas.DeportistaRepository;
-import com.varcal.cheermanager.tenant.ReferenciasClub;
+import com.varcal.cheermanager.Tenant.ReferenciasClub;
 
 @Service
 public class HistorialNivelDeportistaService {

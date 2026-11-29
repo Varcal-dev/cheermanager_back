@@ -8,8 +8,8 @@ import org.springframework.stereotype.Component;
 
 import com.varcal.cheermanager.DTO.Notificaciones.RecordatorioMoraResultadoDTO;
 import com.varcal.cheermanager.Service.Clubes.FuncionesService;
-import com.varcal.cheermanager.tenant.TenantContext;
-import com.varcal.cheermanager.tenant.TenantLookupRepository;
+import com.varcal.cheermanager.Tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantLookupRepository;
 
 /**
  * Recordatorios de mora automaticos: todos los dias a las 8:00 (hora de Bogota), para cada club activo que

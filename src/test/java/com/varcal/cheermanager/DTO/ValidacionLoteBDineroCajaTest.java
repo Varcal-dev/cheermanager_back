@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.varcal.cheermanager.Controller.clubes.PagosEnLineaController.PagarRequest;
+import com.varcal.cheermanager.Controller.Clubes.PagosEnLineaController.PagarRequest;
 import com.varcal.cheermanager.DTO.Financiero.CobroEventoLoteDTO;
 import com.varcal.cheermanager.DTO.Financiero.FacturaManualDTO;
 import com.varcal.cheermanager.DTO.Financiero.PagoDTO;

@@ -41,7 +41,7 @@ public interface InscripcionRepository extends JpaRepository<Inscripcion, Intege
             JOIN personas p             ON p.id = d.persona_id
             LEFT JOIN niveles n         ON n.id = d.nivel_actual_id AND n.club_id = d.club_id
             JOIN planes_pago pp         ON pp.id = i.plan_pago_id
-            WHERE i.club_id = :#{T(com.varcal.cheermanager.tenant.TenantContext).require()}
+            WHERE i.club_id = :#{T(com.varcal.cheermanager.Tenant.TenantContext).require()}
             """, nativeQuery = true)
     List<Object[]> obtenerVistaInscripcionesDetalle();
 
@@ -53,7 +53,7 @@ public interface InscripcionRepository extends JpaRepository<Inscripcion, Intege
             FROM deportistas d
             JOIN personas p     ON p.id = d.persona_id
             LEFT JOIN niveles n ON n.id = d.nivel_actual_id AND n.club_id = d.club_id
-            WHERE d.club_id = :#{T(com.varcal.cheermanager.tenant.TenantContext).require()}
+            WHERE d.club_id = :#{T(com.varcal.cheermanager.Tenant.TenantContext).require()}
               AND NOT EXISTS (
                 SELECT 1 FROM inscripciones i
                 WHERE i.deportista_id = d.id AND i.estado = 'Activa'
@@ -89,7 +89,7 @@ public interface InscripcionRepository extends JpaRepository<Inscripcion, Intege
             JOIN planes_pago pp             ON pp.id = i.plan_pago_id
             LEFT JOIN tipos_planes_pago tpp ON tpp.id = pp.tipo_plan_id
             LEFT JOIN estados_persona ep    ON ep.id = d.estado_id
-            WHERE i.estado = 'Activa' AND i.club_id = :#{T(com.varcal.cheermanager.tenant.TenantContext).require()}
+            WHERE i.estado = 'Activa' AND i.club_id = :#{T(com.varcal.cheermanager.Tenant.TenantContext).require()}
             """, nativeQuery = true)
     List<Object[]> obtenerVistaDeportistasInscritos();
 

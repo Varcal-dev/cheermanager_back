@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.varcal.cheermanager.Models.Clubes.Club;
 import com.varcal.cheermanager.Models.Consentimientos.Consentimiento;
 import com.varcal.cheermanager.repository.Clubes.ClubRepository;
-import com.varcal.cheermanager.tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantContext;
 import com.varcal.cheermanager.Models.Consentimientos.Consentimiento.Tipo;
 import com.varcal.cheermanager.Models.Personas.Acudiente;
 import com.varcal.cheermanager.Models.Personas.Persona;

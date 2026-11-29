@@ -21,7 +21,7 @@ import com.varcal.cheermanager.Service.Financiero.FacturaService;
 import com.varcal.cheermanager.Service.Reportes.ReportesService;
 import com.varcal.cheermanager.repository.Personas.AsistenciaEntrenadorRepository;
 import com.varcal.cheermanager.repository.Personas.EntrenadorRepository;
-import com.varcal.cheermanager.tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantContext;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;

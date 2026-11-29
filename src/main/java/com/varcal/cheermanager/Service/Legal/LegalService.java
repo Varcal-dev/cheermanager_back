@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.varcal.cheermanager.Models.Clubes.Club;
 import com.varcal.cheermanager.Models.Legal.AceptacionLegal;
 import com.varcal.cheermanager.repository.Legal.AceptacionLegalRepository;
-import com.varcal.cheermanager.tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantContext;
 
 /**
  * Aceptacion de los documentos legales por parte del club (bloque legal, L1).

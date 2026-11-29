@@ -1,4 +1,4 @@
-package com.varcal.cheermanager.tenant;
+package com.varcal.cheermanager.Tenant;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;

@@ -14,7 +14,7 @@ import com.varcal.cheermanager.Models.Auth.Rol;
 import com.varcal.cheermanager.Models.Auth.Usuario;
 import com.varcal.cheermanager.Models.Clubes.Club;
 import com.varcal.cheermanager.repository.Auth.UserRepository;
-import com.varcal.cheermanager.tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantContext;
 import com.varcal.cheermanager.Utils.AuthenticatedUserUtil;
 
 /**

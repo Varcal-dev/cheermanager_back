@@ -16,7 +16,7 @@ import com.varcal.cheermanager.Models.Personas.Persona;
 import com.varcal.cheermanager.repository.Clubes.ClubRepository;
 import com.varcal.cheermanager.repository.Org_dep.DeportistaPerteneceGrupoRepository;
 import com.varcal.cheermanager.repository.Personas.DeportistaRepository;
-import com.varcal.cheermanager.tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantContext;
 import com.varcal.cheermanager.testsupport.Fakes;
 import com.varcal.cheermanager.testsupport.Fakes.Repo;
 

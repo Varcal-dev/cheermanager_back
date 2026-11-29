@@ -1,4 +1,4 @@
-package com.varcal.cheermanager.tenant;
+package com.varcal.cheermanager.Tenant;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;

@@ -16,7 +16,7 @@ import com.varcal.cheermanager.Models.Funcionalidad.Auditoria;
 import com.varcal.cheermanager.Service.Clubes.SuscripcionService;
 import com.varcal.cheermanager.Service.Funcionalidad.AuditoriaService;
 import com.varcal.cheermanager.Service.Reportes.ReportesService;
-import com.varcal.cheermanager.tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantContext;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;

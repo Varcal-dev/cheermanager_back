@@ -1,4 +1,4 @@
-package com.varcal.cheermanager.tenant;
+package com.varcal.cheermanager.Tenant;
 
 import java.util.function.Supplier;
 

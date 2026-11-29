@@ -71,10 +71,10 @@ import com.varcal.cheermanager.repository.Personas.PersonaRepository;
 import com.varcal.cheermanager.DTO.Persona.DeportistaDTO;
 import com.varcal.cheermanager.Service.Importacion.ExportesService;
 import com.varcal.cheermanager.Service.Persona.CopiaDatosService;
-import com.varcal.cheermanager.tenant.TenantLookupRepository;
+import com.varcal.cheermanager.Tenant.TenantLookupRepository;
 import java.nio.charset.StandardCharsets;
 import java.util.stream.Collectors;
-import com.varcal.cheermanager.tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantContext;
 
 /**
  * Pruebas contra MySQL 8 REAL (contenedor Docker), con el esquema creado por Flyway (V1+V2+V3) y

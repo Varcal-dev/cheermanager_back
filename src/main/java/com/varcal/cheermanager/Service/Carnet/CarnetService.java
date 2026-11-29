@@ -15,7 +15,7 @@ import com.varcal.cheermanager.Models.Personas.Deportista;
 import com.varcal.cheermanager.repository.Clubes.ClubRepository;
 import com.varcal.cheermanager.repository.Org_dep.DeportistaPerteneceGrupoRepository;
 import com.varcal.cheermanager.repository.Personas.DeportistaRepository;
-import com.varcal.cheermanager.tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantContext;
 
 /**
  * C13: carnet digital. El QR lleva un codigo firmado (HMAC) que identifica club y deportista; no contiene datos

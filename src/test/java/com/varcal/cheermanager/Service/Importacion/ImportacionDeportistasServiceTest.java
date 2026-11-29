@@ -46,7 +46,7 @@ import com.varcal.cheermanager.repository.Personas.AcudienteRepository;
 import com.varcal.cheermanager.repository.Personas.EstadoPersonaRepository;
 import com.varcal.cheermanager.repository.Personas.GeneroRepository;
 import com.varcal.cheermanager.repository.Personas.PersonaRepository;
-import com.varcal.cheermanager.tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantContext;
 
 /**
  * TEST-01 (B): importacion masiva de deportistas desde CSV, con archivos y valores hostiles.

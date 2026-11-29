@@ -144,10 +144,10 @@ public class UsuarioService {
      * contexto no se usa el cache.
      */
     public java.util.Optional<Set<String>> permisosVigentes(int usuarioId) {
-        if (!com.varcal.cheermanager.tenant.TenantContext.isSet()) {
+        if (!com.varcal.cheermanager.Tenant.TenantContext.isSet()) {
             return permisosSiExiste(usuarioId);
         }
-        return AutorizacionCache.permisos(com.varcal.cheermanager.tenant.TenantContext.get(), usuarioId,
+        return AutorizacionCache.permisos(com.varcal.cheermanager.Tenant.TenantContext.get(), usuarioId,
                 () -> permisosSiExiste(usuarioId));
     }
 
@@ -158,10 +158,10 @@ public class UsuarioService {
     public boolean debeCambiarClave(int usuarioId) {
         java.util.function.BooleanSupplier cargar = () -> userRepository.buscarRequiereCambioPassword(usuarioId)
                 .orElse(false);
-        if (!com.varcal.cheermanager.tenant.TenantContext.isSet()) {
+        if (!com.varcal.cheermanager.Tenant.TenantContext.isSet()) {
             return cargar.getAsBoolean();
         }
-        return AutorizacionCache.debeCambiarClave(com.varcal.cheermanager.tenant.TenantContext.get(), usuarioId, cargar);
+        return AutorizacionCache.debeCambiarClave(com.varcal.cheermanager.Tenant.TenantContext.get(), usuarioId, cargar);
     }
 
     /**

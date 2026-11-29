@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import com.varcal.cheermanager.tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantContext;
 
 /** PERF-02: la fachada de autorizacion (que se guarda, que invalida cada cambio, y el repaso tras el commit). */
 class AutorizacionCacheTest {

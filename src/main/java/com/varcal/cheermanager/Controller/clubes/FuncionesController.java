@@ -17,7 +17,7 @@ import com.varcal.cheermanager.Service.Clubes.ExportacionFuncionService;
 import com.varcal.cheermanager.Service.Clubes.FuncionesService;
 import com.varcal.cheermanager.Utils.RequiresPermission;
 import com.varcal.cheermanager.Utils.SinPermisoEspecifico;
-import com.varcal.cheermanager.tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantContext;
 
 /**
  * Funciones del plan del club (V39) y sus ventanas al bajar de plan (V41).

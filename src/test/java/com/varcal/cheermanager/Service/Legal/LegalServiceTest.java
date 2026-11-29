@@ -103,18 +103,18 @@ class LegalServiceTest {
     @Test
     void la_plataforma_siempre_esta_al_dia_y_un_club_real_no() {
         LegalService s = servicio();
-        com.varcal.cheermanager.tenant.TenantContext.set(1);
+        com.varcal.cheermanager.Tenant.TenantContext.set(1);
         try {
             assertTrue(s.clubAlDia());
             assertTrue(s.estado().isAlDia());
         } finally {
-            com.varcal.cheermanager.tenant.TenantContext.clear();
+            com.varcal.cheermanager.Tenant.TenantContext.clear();
         }
-        com.varcal.cheermanager.tenant.TenantContext.set(2);
+        com.varcal.cheermanager.Tenant.TenantContext.set(2);
         try {
             assertFalse(s.clubAlDia());
         } finally {
-            com.varcal.cheermanager.tenant.TenantContext.clear();
+            com.varcal.cheermanager.Tenant.TenantContext.clear();
         }
     }
 }

@@ -21,7 +21,7 @@ import com.varcal.cheermanager.repository.Evaluaciones.CriterioEvaluacionReposit
 import com.varcal.cheermanager.repository.Evaluaciones.EvaluacionPlantillaCriterioRepository;
 import com.varcal.cheermanager.repository.Evaluaciones.EvaluacionPlantillaRepository;
 import com.varcal.cheermanager.repository.Evaluaciones.TipoCategoriaRepository;
-import com.varcal.cheermanager.tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantContext;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;

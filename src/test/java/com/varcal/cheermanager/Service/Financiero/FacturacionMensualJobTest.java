@@ -12,8 +12,8 @@ import org.junit.jupiter.api.Test;
 import com.varcal.cheermanager.DTO.Financiero.ResumenGeneracionCobrosDTO;
 import com.varcal.cheermanager.Service.Org_dep.InscripcionService;
 import com.varcal.cheermanager.Utils.CalendarioHabil;
-import com.varcal.cheermanager.tenant.TenantContext;
-import com.varcal.cheermanager.tenant.TenantLookupRepository;
+import com.varcal.cheermanager.Tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantLookupRepository;
 
 /** Facturacion mensual automatica: cuando corre, a quien, y que un club con fallas no frena a los demas. */
 class FacturacionMensualJobTest {

@@ -23,7 +23,7 @@ import com.varcal.cheermanager.Service.Consentimientos.ConsentimientoService.Oto
 import com.varcal.cheermanager.Models.Clubes.Club;
 import com.varcal.cheermanager.repository.Clubes.ClubRepository;
 import com.varcal.cheermanager.repository.Consentimientos.ConsentimientoRepository;
-import com.varcal.cheermanager.tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantContext;
 import com.varcal.cheermanager.repository.Personas.AcudienteRepository;
 import com.varcal.cheermanager.repository.Personas.DeportistaAcudienteRepository;
 import com.varcal.cheermanager.repository.Personas.PersonaRepository;

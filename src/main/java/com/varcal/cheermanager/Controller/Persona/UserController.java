@@ -4,8 +4,8 @@ import jakarta.validation.Valid;
 import org.springframework.validation.annotation.Validated;
 import com.varcal.cheermanager.config.ErrorPublico;
 import com.varcal.cheermanager.DTO.Comunes.Crear;
-import com.varcal.cheermanager.tenant.ReferenciasClub;
-import com.varcal.cheermanager.tenant.TenantLookupRepository;
+import com.varcal.cheermanager.Tenant.ReferenciasClub;
+import com.varcal.cheermanager.Tenant.TenantLookupRepository;
 
 import com.varcal.cheermanager.Utils.SinPermisoEspecifico;
 
@@ -158,7 +158,7 @@ public class UserController {
             List<Usuario> base = new java.util.ArrayList<>(userRepository.findAll());
             if (incluirInactivos) {
                 // El @SQLRestriction oculta los desactivados: se piden aparte (consulta nativa filtrada por club).
-                base.addAll(userRepository.findInactivosDelClub(com.varcal.cheermanager.tenant.TenantContext.require()));
+                base.addAll(userRepository.findInactivosDelClub(com.varcal.cheermanager.Tenant.TenantContext.require()));
                 base.sort(java.util.Comparator.comparing(Usuario::getId));
             }
             List<UsuarioDTO> usuarios = base.stream()
@@ -243,7 +243,7 @@ public class UserController {
     @RequiresPermission("modificar_usuario")
     @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<?> reactivarUsuario(@PathVariable Integer id) {
-        int n = userRepository.reactivarPorId(id.longValue(), com.varcal.cheermanager.tenant.TenantContext.require());
+        int n = userRepository.reactivarPorId(id.longValue(), com.varcal.cheermanager.Tenant.TenantContext.require());
         if (n == 0) {
             return ResponseEntity.status(404).body("No hay un usuario desactivado con ese ID en tu club");
         }

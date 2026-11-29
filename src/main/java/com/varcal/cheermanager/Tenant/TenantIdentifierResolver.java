@@ -1,4 +1,4 @@
-package com.varcal.cheermanager.tenant;
+package com.varcal.cheermanager.Tenant;
 
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 import org.springframework.stereotype.Component;

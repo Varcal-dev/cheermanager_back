@@ -21,8 +21,8 @@ import com.varcal.cheermanager.Models.Clubes.VigenciaSuscripcion;
 import com.varcal.cheermanager.repository.Clubes.ClubRepository;
 import com.varcal.cheermanager.repository.Clubes.PlanSaasRepository;
 import com.varcal.cheermanager.repository.Clubes.SuscripcionPagoRepository;
-import com.varcal.cheermanager.tenant.TenantContext;
-import com.varcal.cheermanager.tenant.TenantLookupRepository;
+import com.varcal.cheermanager.Tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantLookupRepository;
 
 /**
  * Plan y suscripcion de cada club: consulta, limites, cobro manual (renovacion) y ajustes del superadmin.

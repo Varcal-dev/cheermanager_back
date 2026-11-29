@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.varcal.cheermanager.Service.Clubes.PaquetesService;
 import com.varcal.cheermanager.Utils.RequiresPermission;
 import com.varcal.cheermanager.Utils.SinPermisoEspecifico;
-import com.varcal.cheermanager.tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantContext;
 
 /**
  * Paquetes de deportistas adicionales.

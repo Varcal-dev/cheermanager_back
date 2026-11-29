@@ -14,8 +14,8 @@ import com.varcal.cheermanager.Models.Clubes.PlanSaas;
 import com.varcal.cheermanager.repository.Clubes.ClubRepository;
 import com.varcal.cheermanager.repository.Clubes.PlanSaasRepository;
 import com.varcal.cheermanager.repository.Clubes.SuscripcionPagoRepository;
-import com.varcal.cheermanager.tenant.TenantContext;
-import com.varcal.cheermanager.tenant.TenantLookupRepository;
+import com.varcal.cheermanager.Tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantLookupRepository;
 import com.varcal.cheermanager.testsupport.Fakes;
 import com.varcal.cheermanager.testsupport.Fakes.Repo;
 

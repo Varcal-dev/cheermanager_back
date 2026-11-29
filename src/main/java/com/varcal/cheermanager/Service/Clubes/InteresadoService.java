@@ -25,7 +25,7 @@ import com.varcal.cheermanager.Service.Legal.LegalService;
 import com.varcal.cheermanager.repository.Clubes.ClubRepository;
 import com.varcal.cheermanager.repository.Clubes.InteresadoRepository;
 import com.varcal.cheermanager.repository.Org_dep.GrupoEntrenamientoRepository;
-import com.varcal.cheermanager.tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantContext;
 
 /**
  * C6: pre-inscripcion publica por club. El club se identifica por su slug. Guarda la prueba del consentimiento

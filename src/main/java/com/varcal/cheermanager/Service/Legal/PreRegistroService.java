@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 import com.varcal.cheermanager.Models.Clubes.Club;
 import com.varcal.cheermanager.Models.Legal.PreRegistro;
 import com.varcal.cheermanager.repository.Legal.PreRegistroRepository;
-import com.varcal.cheermanager.tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantContext;
 
 /**
  * Pre-registro publico desde la landing. Guarda la prueba del consentimiento (IP, fecha y version, como L1).

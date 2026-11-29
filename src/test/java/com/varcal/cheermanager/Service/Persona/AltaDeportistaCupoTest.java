@@ -45,9 +45,9 @@ import com.varcal.cheermanager.repository.Personas.DeportistaRepository;
 import com.varcal.cheermanager.repository.Personas.EstadoPersonaRepository;
 import com.varcal.cheermanager.repository.Personas.HistorialDeportistaEstadoRepository;
 import com.varcal.cheermanager.repository.Personas.PersonaRepository;
-import com.varcal.cheermanager.tenant.ReferenciasClub;
-import com.varcal.cheermanager.tenant.TenantContext;
-import com.varcal.cheermanager.tenant.TenantLookupRepository;
+import com.varcal.cheermanager.Tenant.ReferenciasClub;
+import com.varcal.cheermanager.Tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantLookupRepository;
 import com.varcal.cheermanager.testsupport.Fakes;
 
 /**

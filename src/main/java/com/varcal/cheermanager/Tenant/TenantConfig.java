@@ -1,4 +1,4 @@
-package com.varcal.cheermanager.tenant;
+package com.varcal.cheermanager.Tenant;
 
 import org.hibernate.cfg.AvailableSettings;
 import org.springframework.boot.autoconfigure.orm.jpa.HibernatePropertiesCustomizer;

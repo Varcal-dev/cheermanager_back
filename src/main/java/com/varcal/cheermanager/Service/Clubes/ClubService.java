@@ -34,8 +34,8 @@ import com.varcal.cheermanager.repository.Org_dep.CategoriaNivelRepository;
 import com.varcal.cheermanager.repository.Org_dep.DivisionRepository;
 import com.varcal.cheermanager.repository.Org_dep.EstadoCategoriaNivelRepository;
 import com.varcal.cheermanager.repository.Org_dep.NivelRepository;
-import com.varcal.cheermanager.tenant.TenantContext;
-import com.varcal.cheermanager.tenant.TenantLookupRepository;
+import com.varcal.cheermanager.Tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantLookupRepository;
 
 /**
  * Alta y administracion de clubes (solo superadmin de plataforma).

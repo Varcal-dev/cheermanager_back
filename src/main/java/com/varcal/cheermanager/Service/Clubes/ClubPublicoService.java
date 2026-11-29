@@ -22,7 +22,7 @@ import com.varcal.cheermanager.repository.Clubes.ClubRepository;
 import com.varcal.cheermanager.repository.Horario_Asistencia.HorarioEntrenamientoRepository;
 import com.varcal.cheermanager.repository.Horario_Asistencia.SedeRepository;
 import com.varcal.cheermanager.repository.Org_dep.GrupoEntrenamientoRepository;
-import com.varcal.cheermanager.tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantContext;
 
 /**
  * Informacion publica de cada club para la pagina "Unete": nombre, sedes, grupos y horarios.

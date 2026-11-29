@@ -9,7 +9,7 @@ import java.util.function.Supplier;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import com.varcal.cheermanager.tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantContext;
 
 /**
  * PERF-02: cache de autorizacion por usuario. Evita 5 a 9 consultas SQL en CADA peticion autenticada (comprobar que el

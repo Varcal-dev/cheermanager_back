@@ -13,8 +13,8 @@ import org.springframework.stereotype.Component;
 import com.varcal.cheermanager.DTO.Financiero.ResumenGeneracionCobrosDTO;
 import com.varcal.cheermanager.Service.Org_dep.InscripcionService;
 import com.varcal.cheermanager.Utils.CalendarioHabil;
-import com.varcal.cheermanager.tenant.TenantContext;
-import com.varcal.cheermanager.tenant.TenantLookupRepository;
+import com.varcal.cheermanager.Tenant.TenantContext;
+import com.varcal.cheermanager.Tenant.TenantLookupRepository;
 
 /**
  * Facturacion mensual automatica: desde el primer dia habil del mes (Colombia) genera, para cada

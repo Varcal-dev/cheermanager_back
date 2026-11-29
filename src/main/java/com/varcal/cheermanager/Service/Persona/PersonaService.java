@@ -3,8 +3,8 @@ package com.varcal.cheermanager.Service.Persona;
 
 import com.varcal.cheermanager.config.ErrorPublico;
 import com.varcal.cheermanager.Utils.ClaveTemporal;
-import com.varcal.cheermanager.tenant.ReferenciasClub;
-import com.varcal.cheermanager.tenant.TenantLookupRepository;
+import com.varcal.cheermanager.Tenant.ReferenciasClub;
+import com.varcal.cheermanager.Tenant.TenantLookupRepository;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.bcrypt.BCrypt;
@@ -933,7 +933,7 @@ public class PersonaService {
         deportistaRepository.save(deportista);
 
         int usuarios = userRepository.reactivarPorPersona(deportista.getPersona().getId(),
-                com.varcal.cheermanager.tenant.TenantContext.require());
+                com.varcal.cheermanager.Tenant.TenantContext.require());
 
         boolean tieneInscripcionActiva = !inscripcionRepository
                 .findByDeportistaIdAndEstado(deportista.getId(), Inscripcion.EstadoInscripcion.Activa).isEmpty();

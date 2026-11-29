@@ -16,12 +16,12 @@ import com.varcal.cheermanager.Models.Auth.Rol;
 import com.varcal.cheermanager.Models.Auth.Usuario;
 import com.varcal.cheermanager.Models.Clubes.Club;
 import com.varcal.cheermanager.Service.Clubes.RolesPlantilla;
+import com.varcal.cheermanager.Tenant.TenantContext;
 import com.varcal.cheermanager.repository.Auth.PermisoRepository;
 import com.varcal.cheermanager.repository.Auth.RolRepository;
 import com.varcal.cheermanager.repository.Auth.UserRepository;
 import com.varcal.cheermanager.repository.Clubes.ClubRepository;
-import com.varcal.cheermanager.tenant.TenantContext;
-import com.varcal.cheermanager.tenant.TenantLookupRepository;
+import com.varcal.cheermanager.Tenant.TenantLookupRepository;
 
 /**
  * Arranque de la plataforma:
