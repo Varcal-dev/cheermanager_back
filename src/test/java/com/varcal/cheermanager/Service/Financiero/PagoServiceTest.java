@@ -142,10 +142,44 @@ class PagoServiceTest {
         assertThrows(IllegalStateException.class, () -> w.pagoService.registrarPago(dto(f.getId(), "10000", "Pagado", ayer)));
         assertThrows(IllegalStateException.class, () -> w.pagoService.anular(pagado.getId(), "Correccion tardia"));
         assertThrows(IllegalStateException.class, () -> w.pagoService.actualizarEstado(pendiente.getId(), "Pagado"));
-        assertThrows(IllegalStateException.class, () -> w.pagoService.actualizarEstado(pagado.getId(), "Pendiente"));
         assertEquals(EstadoPago.Pagado, pagado.getEstado());
         assertEquals(EstadoPago.Pendiente, pendiente.getEstado());
         assertEquals(2, w.pagos.size());
+    }
+
+    @Test
+    void unPagoConfirmadoNoVuelveAPendienteNiAVencidoAunqueLaCajaEsteAbierta() {
+        MundoFinanciero w = new MundoFinanciero();
+        LocalDate hoy = com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy();
+        Factura f = w.factura(1, "100000", hoy.plusDays(5));
+        PagoResponseDTO p = w.pagoService.registrarPago(dto(f.getId(), "40000", "Pagado", hoy));
+
+        for (String destino : new String[] { "Pendiente", "Vencido" }) {
+            RuntimeException e = assertThrows(RuntimeException.class,
+                    () -> w.pagoService.actualizarEstado(p.getId(), destino));
+            assertTrue(e.getMessage().contains("Anulalo"), e.getMessage());
+        }
+        assertEquals(EstadoPago.Pagado, w.pagos.get(0).getEstado());
+        assertTrue(Fakes.igual("60000", w.pagoService.calcularSaldoPendiente(f.getId())));
+        // la salida correcta sigue disponible: anular con motivo
+        assertEquals("Anulado", w.pagoService.anular(p.getId(), "Confirmado por error").getEstado());
+    }
+
+    @Test
+    void unPagoSinConfirmarSePuedeMoverEntrePendienteYVencidoYConfirmar() {
+        MundoFinanciero w = new MundoFinanciero();
+        LocalDate hoy = com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy();
+        Factura f = w.factura(1, "100000", hoy.plusDays(5));
+        PagoResponseDTO p = w.pagoService.registrarPago(dto(f.getId(), "40000", "Pendiente", hoy));
+
+        assertEquals("Vencido", w.pagoService.actualizarEstado(p.getId(), "Vencido").getEstado());
+        assertEquals("Pendiente", w.pagoService.actualizarEstado(p.getId(), "Pendiente").getEstado());
+        PagoResponseDTO confirmado = w.pagoService.actualizarEstado(p.getId(), "Pagado");
+        assertEquals("Pagado", confirmado.getEstado());
+        assertTrue(Fakes.igual("60000", confirmado.getSaldoPendienteFactura()));
+        // confirmarlo dos veces (doble clic) no es un error ni cuenta el dinero dos veces
+        assertTrue(Fakes.igual("60000",
+                w.pagoService.actualizarEstado(p.getId(), "Pagado").getSaldoPendienteFactura()));
     }
 
     @Test

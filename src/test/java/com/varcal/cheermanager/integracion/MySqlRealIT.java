@@ -12,6 +12,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,6 +61,7 @@ import com.varcal.cheermanager.Service.Org_dep.InscripcionService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
+import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
 import com.varcal.cheermanager.repository.Financiero.FacturaRepository;
@@ -103,6 +105,7 @@ class MySqlRealIT {
     }
 
     @Autowired JdbcTemplate jdbc;
+    @Autowired javax.sql.DataSource dataSource;
     @Autowired PagoService pagoService;
     @Autowired FacturaService facturaService;
     @Autowired PersonaService personaService;
@@ -193,6 +196,108 @@ class MySqlRealIT {
                 BigDecimal.class, facturaId);
         assertTrue(pagado.compareTo(total) <= 0, "se pago mas que el total de la factura: " + pagado);
         assertEquals(3, aceptados, "con 8 intentos de 30.000 sobre 100.000 deben caber exactamente 3");
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // F0-1: confirmar y anular pagos de una misma factura van en serie y ven lo que dejo la operacion anterior.
+    // La prueba retiene el bloqueo de la factura desde otra conexion para que las dos operaciones queden esperando
+    // a la vez; al soltarlo se ejecutan una detras de otra. Asi la carrera se provoca siempre, no por azar.
+    // ---------------------------------------------------------------------------------------------------------
+
+    private Integer crearFacturaConcurrenciaClub2(String total) {
+        return TenantContext.runAs(2, () -> {
+            Persona p = new Persona();
+            p.setNombre("Prueba");
+            p.setApellidos("F01 " + System.nanoTime());
+            p = personaRepository.save(p);
+            return crearFactura(p, "ITF-" + System.nanoTime(), total, false);
+        });
+    }
+
+    private Integer registrarPendienteClub2(Integer facturaId, String monto) {
+        return TenantContext.runAs(2, () -> {
+            PagoDTO dto = new PagoDTO();
+            dto.setFacturaId(facturaId);
+            dto.setTipoPagoId(tipoPagoRepository.findAll().get(0).getId());
+            dto.setMetodoPagoId(metodoPagoRepository.findAll().get(0).getId());
+            dto.setFecha(com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy());
+            dto.setEstado("Pendiente");
+            dto.setMonto(new BigDecimal(monto));
+            return pagoService.registrarPago(dto).getId();
+        });
+    }
+
+    /** Lanza las operaciones con la factura bloqueada, suelta el bloqueo y devuelve cuales terminaron bien. */
+    private List<Boolean> ejecutarConLaFacturaBloqueada(Integer facturaId, List<Runnable> operaciones) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(operaciones.size());
+        List<Future<Boolean>> resultados = new ArrayList<>();
+        try {
+            try (Connection bloqueo = dataSource.getConnection()) {
+                bloqueo.setAutoCommit(false);
+                try (PreparedStatement ps = bloqueo.prepareStatement("SELECT id FROM facturas WHERE id = ? FOR UPDATE")) {
+                    ps.setInt(1, facturaId);
+                    ps.executeQuery();
+                    for (Runnable operacion : operaciones) {
+                        resultados.add(pool.submit((Callable<Boolean>) () -> {
+                            try {
+                                TenantContext.runAs(2, operacion);
+                                return true;
+                            } catch (RuntimeException e) {
+                                System.out.println("F0-1: operacion rechazada: " + e.getMessage());
+                                return false;
+                            }
+                        }));
+                        Thread.sleep(1000); // entra y queda esperando el bloqueo antes de lanzar la siguiente
+                    }
+                    for (Future<Boolean> f : resultados) {
+                        assertFalse(f.isDone(), "la operacion debia estar esperando el bloqueo de la factura");
+                    }
+                } finally {
+                    bloqueo.rollback();
+                    bloqueo.setAutoCommit(true);
+                }
+            }
+            List<Boolean> salida = new ArrayList<>();
+            for (Future<Boolean> f : resultados) {
+                salida.add(f.get(60, TimeUnit.SECONDS));
+            }
+            return salida;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void dosConfirmacionesSimultaneasNoSuperanElTotalDeLaFactura() throws Exception {
+        Integer facturaId = crearFacturaConcurrenciaClub2("100000.00");
+        Integer pago1 = registrarPendienteClub2(facturaId, "80000.00");
+        Integer pago2 = registrarPendienteClub2(facturaId, "80000.00");
+
+        List<Boolean> resultados = ejecutarConLaFacturaBloqueada(facturaId, List.of(
+                () -> pagoService.actualizarEstado(pago1, "Pagado"),
+                () -> pagoService.actualizarEstado(pago2, "Pagado")));
+
+        BigDecimal pagado = jdbc.queryForObject(
+                "SELECT COALESCE(SUM(monto),0) FROM pagos WHERE factura_id = ? AND estado = 'Pagado'",
+                BigDecimal.class, facturaId);
+        assertEquals(0, new BigDecimal("80000.00").compareTo(pagado), "solo cabe uno de los dos pagos: " + pagado);
+        assertEquals(1, resultados.stream().filter(Boolean::booleanValue).count(),
+                "una confirmacion pasa y la otra se rechaza");
+    }
+
+    @Test
+    void confirmarMientrasSeAnulaNoRevivePago() throws Exception {
+        Integer facturaId = crearFacturaConcurrenciaClub2("100000.00");
+        Integer pagoId = registrarPendienteClub2(facturaId, "80000.00");
+
+        List<Boolean> resultados = ejecutarConLaFacturaBloqueada(facturaId, List.of(
+                () -> pagoService.anular(pagoId, "Anulado durante la prueba"),
+                () -> pagoService.actualizarEstado(pagoId, "Pagado")));
+
+        Map<String, Object> pago = jdbc.queryForMap("SELECT estado, motivo_anulacion FROM pagos WHERE id = ?", pagoId);
+        assertTrue(resultados.get(0), "la anulacion debe completarse");
+        assertEquals("Anulado", pago.get("estado"));
+        assertEquals("Anulado durante la prueba", pago.get("motivo_anulacion"));
     }
 
     // ---------------------------------------------------------------------------------------------------------

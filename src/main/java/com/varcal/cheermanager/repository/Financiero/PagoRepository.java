@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -21,6 +22,10 @@ import com.varcal.cheermanager.Models.Financiero.Pago;
 public interface PagoRepository extends JpaRepository<Pago, Integer> {
 
     List<Pago> findByFacturaId(Integer facturaId);
+
+    // Id de la factura de un pago SIN cargar el pago: permite bloquear la factura antes de leerlo.
+    @Query("SELECT p.factura.id FROM Pago p WHERE p.id = :id")
+    Optional<Integer> buscarFacturaId(@Param("id") Integer id);
 
     List<Pago> findByEstado(EstadoPago estado);
 

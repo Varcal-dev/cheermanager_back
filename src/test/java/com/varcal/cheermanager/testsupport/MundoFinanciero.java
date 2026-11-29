@@ -86,6 +86,8 @@ public class MundoFinanciero {
         Repo pagoRepo = new Repo()
                 .on("findById", a -> pagos.stream().filter(p -> p.getId().equals(a[0])).findFirst())
                 .on("findAll", a -> new ArrayList<>(pagos))
+                .on("buscarFacturaId", a -> pagos.stream().filter(p -> p.getId().equals(a[0])).findFirst()
+                        .map(p -> p.getFactura().getId()))
                 .on("findByFacturaId", a -> pagos.stream()
                         .filter(p -> p.getFactura().getId().equals(a[0])).toList())
                 .on("sumarMontoPagadoPorFactura", a -> pagadoDe((Integer) a[0]))

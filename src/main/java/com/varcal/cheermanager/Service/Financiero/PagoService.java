@@ -10,6 +10,7 @@ import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.varcal.cheermanager.DTO.Comunes.PaginaDTO;
@@ -174,12 +175,12 @@ public class PagoService {
         return toResponseDTOs(pagoRepository.findByPersonaId(personaId));
     }
 
-    // @Transactional: lee el pago, valida estado nuevo y guarda; se mantiene
-    // como unidad por el mismo motivo que registrarPago.
-    @Transactional
+    // Cambia el estado de un pago que todavia NO es dinero recibido (confirmarlo, o moverlo entre Pendiente y
+    // Vencido). Un pago "Pagado" ya no cambia de estado: deshacerlo es anular(), que pide motivo y deja rastro.
+    // READ_COMMITTED: ver bloquearFacturaYLeerPago.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public PagoResponseDTO actualizarEstado(Integer id, String nuevoEstado) {
-        Pago pago = pagoRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Pago no encontrado con ID: " + id));
+        Pago pago = bloquearFacturaYLeerPago(id);
 
         EstadoPago estado;
         try {
@@ -195,14 +196,16 @@ public class PagoService {
         if (pago.getEstado() == EstadoPago.Anulado) {
             throw new RuntimeException("El pago esta anulado y ya no se puede modificar.");
         }
-        if (pago.getEstado() == EstadoPago.Pagado || estado == EstadoPago.Pagado) {
+        if (pago.getEstado() == EstadoPago.Pagado && estado != EstadoPago.Pagado) {
+            throw new RuntimeException("Un pago confirmado no se puede devolver a " + estado.name()
+                    + ". Anulalo (con su motivo) y registralo de nuevo.");
+        }
+        if (estado == EstadoPago.Pagado) {
             cajaService.exigirDiaAbierto(pago.getFecha());
         }
 
         // Misma validación de sobrepago si se está marcando como "Pagado" ahora.
         if (estado == EstadoPago.Pagado && pago.getEstado() != EstadoPago.Pagado) {
-            // Se bloquea la factura antes de leer el saldo (mismo motivo que registrarPago).
-            facturaRepository.findByIdForUpdate(pago.getFactura().getId());
             BigDecimal yaPagado = pagoRepository.sumarMontoPagadoPorFactura(pago.getFactura().getId());
             BigDecimal nuevoTotalPagado = yaPagado.add(pago.getMonto());
             if (nuevoTotalPagado.compareTo(pago.getFactura().getTotal()) > 0) {
@@ -219,25 +222,37 @@ public class PagoService {
     }
 
     // Los pagos NO se borran: se anulan con motivo (queda fecha y usuario) y dejan de sumar al saldo.
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public PagoResponseDTO anular(Integer id, String motivo) {
         String m = FacturaService.validarMotivo(motivo);
-        Pago pago = pagoRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Pago no encontrado con ID: " + id));
+        Pago pago = bloquearFacturaYLeerPago(id);
         if (pago.getEstado() == EstadoPago.Anulado) {
             throw new RuntimeException("El pago ya esta anulado");
         }
         if (pago.getEstado() == EstadoPago.Pagado) {
             cajaService.exigirDiaAbierto(pago.getFecha());
         }
-        // Mismo bloqueo que registrarPago: serializa contra otros movimientos de la factura.
-        facturaRepository.findByIdForUpdate(pago.getFactura().getId());
 
         pago.setEstado(EstadoPago.Anulado);
         pago.setMotivoAnulacion(m);
         pago.setFechaAnulacion(java.time.LocalDateTime.now());
         pago.setAnuladoPorUsuarioId(FacturaService.usuarioActualId());
         return toResponseDTO(pagoRepository.save(pago));
+    }
+
+    /**
+     * Para confirmar o anular: primero bloquea la factura (mismo bloqueo que registrarPago) y SOLO DESPUES lee el
+     * pago. Asi esas operaciones van en serie y cada una ve lo que dejo la anterior. Quien llame debe abrir la
+     * transaccion en READ_COMMITTED: con el REPEATABLE_READ de MySQL, la primera lectura fija una foto de los datos
+     * y la suma de pagos no veria lo confirmado mientras se esperaba el bloqueo.
+     * Si ya hay una transaccion abierta (anulacion de ventas) se usa el aislamiento de esa transaccion.
+     */
+    private Pago bloquearFacturaYLeerPago(Integer id) {
+        Integer facturaId = pagoRepository.buscarFacturaId(id)
+                .orElseThrow(() -> new RuntimeException("Pago no encontrado con ID: " + id));
+        facturaRepository.findByIdForUpdate(facturaId);
+        return pagoRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Pago no encontrado con ID: " + id));
     }
 
     // Saldo pendiente de una factura: total de la factura menos lo ya pagado
