@@ -189,6 +189,10 @@ public class AuthController {
                 return ResponseEntity.badRequest().body(Map.of("success", false,
                         "message", "La contrasena debe tener al menos 8 caracteres"));
             }
+            if ("same_password".equals(result.getErrorCode())) {
+                return ResponseEntity.badRequest().body(Map.of("success", false,
+                        "message", "La nueva contrasena debe ser distinta de la actual"));
+            }
             return ResponseEntity.status(400).body(Map.of("success", false,
                     "message", "El enlace de recuperacion es invalido o expiro"));
         }
@@ -223,6 +227,9 @@ public class AuthController {
                 case "weak_password":
                     return ResponseEntity.badRequest().body(Map.of("success", false,
                             "message", "La contrasena debe tener al menos 8 caracteres"));
+                case "same_password":
+                    return ResponseEntity.badRequest().body(Map.of("success", false,
+                            "message", "La nueva contrasena debe ser distinta de la actual"));
                 case "user_not_found":
                     return ResponseEntity.status(404).body(Map.of("success", false, "message", "Usuario no encontrado"));
                 default:

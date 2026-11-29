@@ -2,6 +2,8 @@ package com.varcal.cheermanager.security;
 
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -14,7 +16,8 @@ import com.varcal.cheermanager.tenant.TenantContext;
  * usuario existe y cargar su rol, roles y permisos).
  *
  * <p>Que se guarda: por (club, usuario), el conjunto de permisos. Que el usuario EXISTA es que haya entrada: un usuario
- * inexistente o inactivo nunca se guarda.
+ * inexistente o inactivo nunca se guarda. Aparte se guarda quien NO tiene pendiente cambiar su clave; "pendiente" nunca
+ * se guarda, asi que al cambiarla el acceso vuelve en la siguiente peticion, tambien en las demas instancias.
  *
  * <p>Cuanto puede tardar un cambio en notarse: 30 s como MAXIMO (TTL). Pero todo cambio que afecta a la existencia, el
  * rol o los permisos de un usuario debe llamar a {@code olvidar...} y entonces es INMEDIATO en esta instancia; el test
@@ -34,11 +37,12 @@ public final class AutorizacionCache {
     }
 
     private static volatile CacheTtl<Clave, Set<String>> usuarios = nuevo();
+    private static volatile CacheTtl<Clave, Boolean> clavesAlDia = nuevo();
 
     private AutorizacionCache() {
     }
 
-    private static CacheTtl<Clave, Set<String>> nuevo() {
+    private static <V> CacheTtl<Clave, V> nuevo() {
         return new CacheTtl<>(TTL_MS, MAXIMO_ENTRADAS, System::currentTimeMillis);
     }
 
@@ -51,10 +55,20 @@ public final class AutorizacionCache {
         return Optional.ofNullable(valor);
     }
 
-    /** El usuario cambio (rol, roles, activo/inactivo, eliminado...). */
+    /**
+     * true si el usuario tiene pendiente cambiar su clave. {@code cargar} responde eso mismo y se ejecuta siempre que no
+     * haya un "al dia" vigente en el cache.
+     */
+    public static boolean debeCambiarClave(int clubId, int usuarioId, BooleanSupplier cargar) {
+        // Null = pendiente: CacheTtl no guarda los null.
+        return clavesAlDia.obtener(new Clave(clubId, usuarioId),
+                () -> cargar.getAsBoolean() ? null : Boolean.TRUE) == null;
+    }
+
+    /** El usuario cambio (rol, roles, activo/inactivo, eliminado, clave asignada por un administrador...). */
     public static void olvidarUsuario(Integer usuarioId) {
         if (usuarioId == null) return;
-        accionYRepetirTrasCommit(() -> usuarios.invalidarSi(k -> k.usuarioId() == usuarioId));
+        invalidarSi(k -> k.usuarioId() == usuarioId);
     }
 
     /** Cambiaron roles de un club (sus permisos o sus datos): afecta a todos sus usuarios. */
@@ -63,7 +77,7 @@ public final class AutorizacionCache {
             olvidarTodo();
             return;
         }
-        accionYRepetirTrasCommit(() -> usuarios.invalidarSi(k -> k.clubId() == clubId));
+        invalidarSi(k -> k.clubId() == clubId);
     }
 
     /** Cambiaron roles dentro del club actual (o, si no hay club en contexto, todo). */
@@ -77,12 +91,23 @@ public final class AutorizacionCache {
 
     /** Cambio global (catalogo de permisos, eliminacion de un club...). */
     public static void olvidarTodo() {
-        accionYRepetirTrasCommit(() -> usuarios.invalidarTodo());
+        accionYRepetirTrasCommit(() -> {
+            usuarios.invalidarTodo();
+            clavesAlDia.invalidarTodo();
+        });
+    }
+
+    private static void invalidarSi(Predicate<Clave> criterio) {
+        accionYRepetirTrasCommit(() -> {
+            usuarios.invalidarSi(criterio);
+            clavesAlDia.invalidarSi(criterio);
+        });
     }
 
     /** Solo para pruebas: deja el cache vacio y nuevo. */
     static void reiniciar() {
         usuarios = nuevo();
+        clavesAlDia = nuevo();
     }
 
     static int tamano() {

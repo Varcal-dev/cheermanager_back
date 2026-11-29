@@ -183,7 +183,7 @@ public class PersonaService {
      * (userRepository esta filtrado por club).
      * Devuelve la clave UNA sola vez; el usuario debera cambiarla al ingresar.
      * Desbloquea la cuenta.
-     * Las sesiones ya abiertas siguen validas hasta que venza su token.
+     * Las sesiones ya abiertas no se cierran, pero solo pueden cambiar la clave (ver JwtTokenFilter).
      */
     @Transactional
     public String restablecerClaveTemporal(Long usuarioId) {
@@ -198,6 +198,8 @@ public class PersonaService {
         u.setTokenResetPassword(null);
         u.setTokenResetPasswordExpiracion(null);
         userRepository.save(u);
+        // Las sesiones abiertas quedan obligadas a cambiarla.
+        com.varcal.cheermanager.security.AutorizacionCache.olvidarUsuario(u.getId());
         return clave;
     }
 

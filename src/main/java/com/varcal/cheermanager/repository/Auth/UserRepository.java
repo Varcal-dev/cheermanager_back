@@ -21,6 +21,10 @@ public interface UserRepository extends JpaRepository<Usuario, Long> {
 
     long countByUsernameStartingWith(String base);
 
+    /** Solo la marca, sin cargar el usuario entero: la consulta el filtro de autenticacion. Filtrada por club (JPQL). */
+    @org.springframework.data.jpa.repository.Query("SELECT u.requiereCambioPassword FROM Usuario u WHERE u.id = :id")
+    Optional<Boolean> buscarRequiereCambioPassword(@Param("id") Integer id);
+
     /** Usuarios DESACTIVADOS de un club. Nativo por el mismo motivo (el @SQLRestriction los oculta): se filtra el club a mano. */
     @org.springframework.data.jpa.repository.Query(
             value = "SELECT * FROM usuarios WHERE club_id = :clubId AND activo = false", nativeQuery = true)

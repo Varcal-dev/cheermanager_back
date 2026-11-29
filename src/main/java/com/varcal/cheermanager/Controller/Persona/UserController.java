@@ -121,13 +121,14 @@ public class UserController {
             }
 
             // Si no hay persona, el valor queda en null — se permite
-            // Registrar el usuario
+            // Registrar el usuario. La clave la conoce quien la escribe: su duenno debe cambiarla al ingresar.
             Usuario usuario = personaService.registrarUsuario(
                     persona,
                     usuarioDTO.getUsername(),
                     usuarioDTO.getEmail(),
                     usuarioDTO.getPassword(),
-                    usuarioDTO.getRolId());
+                    usuarioDTO.getRolId(),
+                    true);
 
             return ResponseEntity.ok(new UsuarioDTO(usuario)); // DTO: nunca la entidad (filtraba el hash)
         } catch (org.springframework.web.server.ResponseStatusException e) {
@@ -196,6 +197,10 @@ public class UserController {
             if (usuarioDTO.getPassword() != null && !usuarioDTO.getPassword().isEmpty()) {
                 usuario.setPasswordHash(BCrypt.hashpw(usuarioDTO.getPassword(), BCrypt.gensalt())); // Hashear la nueva
                                                                                                     // contraseña
+                // Si la pone otra persona, el duenno de la cuenta debe cambiarla (cambiar la propia no obliga).
+                if (!esLaCuentaPropia(id)) {
+                    usuario.setRequiereCambioPassword(true);
+                }
             }
             if (usuarioDTO.getRolId() != null) {
                 Rol rol = rolRepository.findById(usuarioDTO.getRolId())
@@ -371,6 +376,14 @@ public class UserController {
         return null;
     }
 
+    /** true si la cuenta es la de quien hace la peticion. En una sesion de soporte nunca lo es. */
+    private boolean esLaCuentaPropia(Integer usuarioId) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        boolean soporte = authentication != null && authentication.getDetails() instanceof Map<?, ?> detalles
+                && Boolean.TRUE.equals(detalles.get("soporte"));
+        return !soporte && usuarioId.equals(getAuthenticatedUserId());
+    }
+
     @GetMapping("/genero/listar")
     @SinPermisoEspecifico("catalogo de lectura")
     public ResponseEntity<List<Genero>> listarGeneros() {
@@ -422,6 +435,12 @@ public class UserController {
     @PostMapping("/{usuarioId}/clave-temporal")
     @RequiresPermission("restablecer_clave_usuario")
     public ResponseEntity<?> claveTemporal(@PathVariable Integer usuarioId) {
+        // La clave temporal deja la sesion obligada a cambiarla: pedida para si mismo, puede perderse antes de leerla
+        // y dejar la cuenta sin acceso. La propia se cambia sabiendo la actual.
+        if (esLaCuentaPropia(usuarioId)) {
+            return ResponseEntity.badRequest().body(java.util.Map.of("success", false, "message",
+                    "No puedes generarte una clave temporal. Cambia tu contraseña en /cambiar-password."));
+        }
         // Techo de permisos: restablecer la clave de alguien es entrar como el, asi que exige tener todo lo suyo.
         Usuario objetivo = userRepository.findById(usuarioId.longValue()).orElse(null);
         if (objetivo != null) {

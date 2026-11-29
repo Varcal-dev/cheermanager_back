@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -39,6 +40,9 @@ import jakarta.servlet.http.HttpServletResponse;
  * Suscripcion (V11): si la suscripcion del club esta vencida (o cancelada) el club queda en SOLO LECTURA:
  * las peticiones GET/HEAD/OPTIONS pasan, y las que modifican datos (POST/PUT/PATCH/DELETE) reciben 402
  * con un mensaje legible. Quedan exentas las de sesion y las notificaciones del portal.
+ *
+ * Clave pendiente de cambio (temporal o asignada por un administrador): mientras el usuario no la cambie, TODA peticion
+ * (tambien las consultas) recibe 403 con code CAMBIO_PASSWORD_REQUERIDO, salvo la lista de permitidas.
  */
 @Component
 public class JwtTokenFilter extends OncePerRequestFilter {
@@ -48,6 +52,19 @@ public class JwtTokenFilter extends OncePerRequestFilter {
             "/api/logout", "/api/refresh-token", "/api/change-password", "/api/portal/notificaciones", "/api/legal",
             // Un club vencido (solo lectura) tiene que poder pagar su suscripcion (PAG-1).
             "/api/suscripcion/pagar");
+
+    /**
+     * Lo unico que puede usar quien tiene pendiente cambiar su clave: cambiarla, entrar y salir, y lo que la aplicacion
+     * pide para pintar esa pantalla. Coincidencia EXACTA de metodo y ruta: lo que no este aqui (incluida una ruta
+     * escrita de forma rara) queda bloqueado.
+     */
+    private static final Set<String> PERMITIDAS_CON_CLAVE_PENDIENTE = Set.of(
+            "POST /api/login", "POST /api/logout", "POST /api/refresh-token", "POST /api/change-password",
+            "POST /api/forgot-password", "POST /api/reset-password",
+            "GET /api/usuario/me", "GET /api/usuario/permisos", "GET /api/suscripcion", "GET /api/suscripcion/funciones",
+            "GET /api/legal/estado");
+
+    static final String MENSAJE_CAMBIO_CLAVE = "Debes cambiar tu contraseña antes de continuar.";
 
     static final String MENSAJE_LEGAL_PENDIENTE = "Tu club aún no ha aceptado los Términos y Condiciones y la Política "
             + "de Tratamiento de Datos vigentes. El administrador del club debe aceptarlos para poder crear o modificar datos.";
@@ -82,7 +99,17 @@ public class JwtTokenFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
         try {
-            boolean soloLectura = autenticar(request);
+            Sesion sesion = autenticar(request);
+            // La sesion de soporte no es del duenno de la cuenta: el superadmin no tiene que cambiarle la clave.
+            if (sesion != null && !sesion.soporte() && !permitidaConClavePendiente(request)
+                    && usuarioService.debeCambiarClave(sesion.usuarioId())) {
+                response.setStatus(403);
+                response.setContentType("application/json;charset=UTF-8");
+                response.getWriter().write("{\"success\":false,\"status\":403,\"code\":\"CAMBIO_PASSWORD_REQUERIDO\",\"message\":\""
+                        + MENSAJE_CAMBIO_CLAVE + "\"}");
+                return;
+            }
+            boolean soloLectura = sesion != null && sesion.soloLectura();
             if (soloLectura && esEscritura(request) && !esRutaExenta(request)) {
                 response.setStatus(402);
                 response.setContentType("application/json;charset=UTF-8");
@@ -126,27 +153,31 @@ public class JwtTokenFilter extends OncePerRequestFilter {
         }
     }
 
-    /** @return true si la peticion quedo autenticada y el club esta en modo solo lectura por su suscripcion. */
-    private boolean autenticar(HttpServletRequest request) {
+    /** Lo que doFilterInternal necesita saber de una peticion autenticada. */
+    private record Sesion(int usuarioId, boolean soloLectura, boolean soporte) {
+    }
+
+    /** @return la sesion si la peticion quedo autenticada (con el club fijado), o null. */
+    private Sesion autenticar(HttpServletRequest request) {
         String authHeader = request.getHeader("Authorization");
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            return false;
+            return null;
         }
         String token = authHeader.substring(7);
         if (tokenBlacklistService.isBlacklisted(token) || !jwtUtil.isTokenValid(token)) {
-            return false;
+            return null;
         }
 
         Claims claims = jwtUtil.getClaims(token);
         Long id = jwtUtil.getUserId(token);
         Integer clubId = jwtUtil.getClubId(token);
         if (clubId == null) {
-            return false; // token viejo
+            return null; // token viejo
         }
         // Se lee ANTES de fijar el club: la tabla clubes es global (no lleva tenant).
         Optional<Club> club = clubRepository.findById(clubId);
         if (club.isEmpty() || !Boolean.TRUE.equals(club.get().getActivo())) {
-            return false; // club inexistente o suspendido
+            return null; // club inexistente o suspendido
         }
         boolean soloLectura = VigenciaSuscripcion.de(club.get(), SuscripcionService.hoy()).soloLectura();
 
@@ -156,7 +187,7 @@ public class JwtTokenFilter extends OncePerRequestFilter {
         // Existe y esta activo = hay permisos vigentes (cache de 30 s; el interceptor reutiliza este mismo dato).
         if (usuarioService.permisosVigentes(id.intValue()).isEmpty()) {
             TenantContext.clear();
-            return false;
+            return null;
         }
 
         String email = claims.getSubject();
@@ -168,13 +199,24 @@ public class JwtTokenFilter extends OncePerRequestFilter {
 
         User userDetails = new User(email, "", authorities);
         UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(userDetails, token, authorities);
+        boolean soporte = jwtUtil.esTokenSoporte(token);
         authToken.setDetails(Map.of(
                 "userId", id,
                 "clubId", clubId,
                 "token", token,
+                "soporte", soporte,
                 "requestDetails", new WebAuthenticationDetailsSource().buildDetails(request)));
         SecurityContextHolder.getContext().setAuthentication(authToken);
-        return soloLectura;
+        return new Sesion(id.intValue(), soloLectura, soporte);
+    }
+
+    private static boolean permitidaConClavePendiente(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        String ctx = request.getContextPath();
+        String ruta = ctx != null && !ctx.isEmpty() && uri.startsWith(ctx) ? uri.substring(ctx.length()) : uri;
+        // Las rutas publicas y la comprobacion de salud no dependen de quien sea el usuario.
+        return ruta.startsWith("/api/public/") || ruta.equals("/actuator/health") || ruta.startsWith("/actuator/health/")
+                || PERMITIDAS_CON_CLAVE_PENDIENTE.contains(request.getMethod() + " " + ruta);
     }
 
     /**

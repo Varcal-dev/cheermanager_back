@@ -135,4 +135,33 @@ class AutorizacionCacheTest {
         assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
         AutorizacionCache.olvidarUsuario(10);   // no debe lanzar
     }
+
+    @Test
+    void soloSeRecuerdaAQuienTieneLaClaveAlDia() {
+        // pendiente: se pregunta cada vez, asi al cambiar la clave el acceso vuelve de inmediato
+        assertTrue(AutorizacionCache.debeCambiarClave(2, 10, () -> marca(true)));
+        assertFalse(AutorizacionCache.debeCambiarClave(2, 10, () -> marca(false)));
+        assertEquals(2, cargas.get());
+        // al dia: ya no se pregunta
+        assertFalse(AutorizacionCache.debeCambiarClave(2, 10, () -> marca(true)));
+        assertEquals(2, cargas.get());
+    }
+
+    @Test
+    void asignarUnaClaveOlvidaQueElUsuarioEstabaAlDia() {
+        AutorizacionCache.debeCambiarClave(2, 10, () -> marca(false));
+        AutorizacionCache.debeCambiarClave(2, 11, () -> marca(false));
+
+        AutorizacionCache.olvidarUsuario(10);
+
+        assertTrue(AutorizacionCache.debeCambiarClave(2, 10, () -> marca(true)));
+        assertFalse(AutorizacionCache.debeCambiarClave(2, 11, () -> marca(true)), "el otro usuario sigue en el cache");
+        AutorizacionCache.olvidarTodo();
+        assertTrue(AutorizacionCache.debeCambiarClave(2, 11, () -> marca(true)));
+    }
+
+    private boolean marca(boolean pendiente) {
+        cargas.incrementAndGet();
+        return pendiente;
+    }
 }

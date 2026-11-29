@@ -20,6 +20,7 @@ import com.varcal.cheermanager.Service.Funcionalidad.LogAccesoService;
 import com.varcal.cheermanager.repository.Auth.RolRepository;
 import com.varcal.cheermanager.repository.Auth.UserRepository;
 import com.varcal.cheermanager.repository.Clubes.ClubRepository;
+import com.varcal.cheermanager.security.AutorizacionCache;
 import com.varcal.cheermanager.security.JwtUtil;
 import com.varcal.cheermanager.tenant.TenantContext;
 import com.varcal.cheermanager.tenant.TenantLookupRepository;
@@ -164,6 +165,7 @@ public class PlataformaService {
             u.setTokenResetPassword(null);
             u.setTokenResetPasswordExpiracion(null);
             userRepository.save(u);
+            AutorizacionCache.olvidarUsuario(u.getId()); // las sesiones abiertas quedan obligadas a cambiarla
             return new ClaveGenerada(u.getId(), u.getUsername(), clave);
         });
     }

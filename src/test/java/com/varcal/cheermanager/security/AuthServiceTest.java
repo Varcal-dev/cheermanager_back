@@ -103,4 +103,43 @@ class AuthServiceTest {
         when(userRepository.findByTokenResetPassword(any())).thenReturn(Optional.empty());
         assertEquals("token_invalid", service.resetPassword("t", "ClaveNueva123").getErrorCode());
     }
+
+    @Test
+    void cambiarLaClavePorLaMismaSeRechazaYSigueObligado() {
+        usuario.setRequiereCambioPassword(true);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(usuario));
+
+        AuthService.PasswordChangeResult r = service.changePassword(1L, "Correcta123", "Correcta123");
+
+        assertEquals("same_password", r.getErrorCode());
+        assertTrue(usuario.getRequiereCambioPassword());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void cambiarLaClavePorOtraQuitaLaObligacion() {
+        usuario.setRequiereCambioPassword(true);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(usuario));
+
+        assertTrue(service.changePassword(1L, "Correcta123", "OtraDistinta456").isSuccess());
+
+        assertFalse(usuario.getRequiereCambioPassword());
+        assertTrue(BCrypt.checkpw("OtraDistinta456", usuario.getPasswordHash()));
+    }
+
+    @Test
+    void recuperarConLaMismaClaveSeRechazaSinConsumirElEnlace() {
+        usuario.setRequiereCambioPassword(true);
+        usuario.setTokenResetPassword(AuthService.sha256("t"));
+        usuario.setTokenResetPasswordExpiracion(LocalDateTime.now().plusMinutes(5));
+        when(userRepository.findByTokenResetPassword(AuthService.sha256("t"))).thenReturn(Optional.of(usuario));
+
+        assertEquals("same_password", service.resetPassword("t", "Correcta123").getErrorCode());
+        assertTrue(usuario.getRequiereCambioPassword());
+        assertNotNull(usuario.getTokenResetPassword());
+
+        assertTrue(service.resetPassword("t", "OtraDistinta456").isSuccess());
+        assertFalse(usuario.getRequiereCambioPassword());
+        assertNull(usuario.getTokenResetPassword());
+    }
 }

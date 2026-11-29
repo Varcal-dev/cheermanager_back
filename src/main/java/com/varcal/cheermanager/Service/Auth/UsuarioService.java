@@ -152,6 +152,19 @@ public class UsuarioService {
     }
 
     /**
+     * true si el usuario aun debe cambiar su clave (temporal o asignada por un administrador). Se consulta en CADA
+     * peticion; el cache solo recuerda a quienes estan al dia (ver {@link AutorizacionCache#debeCambiarClave}).
+     */
+    public boolean debeCambiarClave(int usuarioId) {
+        java.util.function.BooleanSupplier cargar = () -> userRepository.buscarRequiereCambioPassword(usuarioId)
+                .orElse(false);
+        if (!com.varcal.cheermanager.tenant.TenantContext.isSet()) {
+            return cargar.getAsBoolean();
+        }
+        return AutorizacionCache.debeCambiarClave(com.varcal.cheermanager.tenant.TenantContext.get(), usuarioId, cargar);
+    }
+
+    /**
      * Obtener todos los roles del usuario
      */
     public Set<Rol> obtenerRoles(Integer usuarioId) {

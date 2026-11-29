@@ -44,9 +44,11 @@ class AislamientoEntreClubesTest {
     @Autowired PermisoRepository permisoRepository;
     @Autowired com.varcal.cheermanager.repository.Personas.EstadoPersonaRepository estadoPersonaRepository;
     @Autowired com.varcal.cheermanager.repository.Personas.DeportistaRepository deportistaRepository;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @BeforeEach
     void permisosBase() {
+        darClaveComoPropia("root@plataforma.test");
         for (String n : List.of("ver_nivel", "crear_nivel", "modificar_nivel", "eliminar_nivel", "asignar_permiso",
                 "ver_roles", "gestionar_roles", "crear_deportista", "ver_deportista",
                 "ver_acudientes", "gestionar_acudientes", "ver_temporadas", "gestionar_temporadas",
@@ -58,6 +60,14 @@ class AislamientoEntreClubesTest {
                 permisoRepository.save(p);
             }
         }
+    }
+
+    /**
+     * El superadmin del arranque y el administrador de un club nuevo nacen con la clave pendiente de cambio y la API
+     * no les deja hacer nada mas. Estas pruebas tratan de otra cosa: se les da la clave por cambiada.
+     */
+    private void darClaveComoPropia(String email) {
+        assertEquals(1, jdbc.update("UPDATE usuarios SET requiere_cambio_password = FALSE WHERE email = ?", email));
     }
 
     private String login(String email, String password) throws Exception {
@@ -74,6 +84,13 @@ class AislamientoEntreClubesTest {
     }
 
     private int crearClub(String superToken, String nombre, String adminEmail, boolean plantilla) throws Exception {
+        int id = registrarClub(superToken, nombre, adminEmail, plantilla);
+        darClaveComoPropia(adminEmail);
+        return id;
+    }
+
+    /** Crea el club por la API y deja a su administrador tal como queda: obligado a cambiar la clave. */
+    private int registrarClub(String superToken, String nombre, String adminEmail, boolean plantilla) throws Exception {
         MvcResult r = mvc.perform(post("/api/clubes").header("Authorization", "Bearer " + superToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(Map.of("nombre", nombre, "adminUsername", "admin_" + UUID.randomUUID().toString().substring(0, 8),
@@ -131,6 +148,29 @@ class AislamientoEntreClubesTest {
 
         // Un admin de club NO es superadmin
         mvc.perform(get("/api/clubes").header("Authorization", "Bearer " + tokenA)).andExpect(status().isForbidden());
+    }
+
+    /** Una clave puesta por otra persona obliga a cambiarla: hasta entonces la API solo deja hacer eso. */
+    @Test
+    void conLaClavePendienteLaApiSoloDejaCambiarla() throws Exception {
+        String sfx = UUID.randomUUID().toString().substring(0, 6);
+        String superToken = login("root@plataforma.test", "ClaveSuperSegura1");
+        String email = "k-" + sfx + "@kappa.test";
+        registrarClub(superToken, "Club Kappa " + sfx, email, false);
+        String token = login(email, PASS);
+        assertNotNull(token);
+
+        mvc.perform(get("/api/niveles").header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("CAMBIO_PASSWORD_REQUERIDO"));
+        mvc.perform(get("/api/usuario/me").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
+
+        mvc.perform(post("/api/change-password").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("currentPassword", PASS, "newPassword", "ClavePropia12345"))))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/niveles").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
     }
 
     @Test

@@ -174,6 +174,10 @@ public class AuthService {
                 userRepository.save(user);
                 return new PasswordResetResult(false, "token_invalid");
             }
+            if (esLaClaveActual(newPassword, user)) {
+                // El enlace no se consume: puede reintentar con otra clave.
+                return new PasswordResetResult(false, "same_password");
+            }
             user.setPasswordHash(BCrypt.hashpw(newPassword, BCrypt.gensalt()));
             user.setTokenResetPassword(null); // un solo uso
             user.setTokenResetPasswordExpiracion(null);
@@ -196,6 +200,10 @@ public class AuthService {
                 if (!BCrypt.checkpw(currentPassword, user.getPasswordHash())) {
                     return new PasswordChangeResult(false, "current_password_incorrect");
                 }
+                // "Cambiarla" por la misma dejaria vigente una clave que otra persona conoce.
+                if (esLaClaveActual(newPassword, user)) {
+                    return new PasswordChangeResult(false, "same_password");
+                }
                 user.setPasswordHash(BCrypt.hashpw(newPassword, BCrypt.gensalt()));
                 user.setRequiereCambioPassword(false);
                 userRepository.save(user);
@@ -213,6 +221,14 @@ public class AuthService {
 
     public Set<String> getPermisosUsuario(int userId) {
         return usuarioService.obtenerPermisos(userId);
+    }
+
+    private static boolean esLaClaveActual(String clave, Usuario user) {
+        try {
+            return BCrypt.checkpw(clave, user.getPasswordHash());
+        } catch (IllegalArgumentException e) {
+            return false; // hash no valido (cuenta anonimizada): no coincide con ninguna clave
+        }
     }
 
     private static String nuevoToken() {
