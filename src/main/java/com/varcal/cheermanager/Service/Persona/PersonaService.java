@@ -791,21 +791,33 @@ public class PersonaService {
             Deportista deportista = deportistaRepository.findById(deportistaId)
                     .orElseThrow(() -> new RuntimeException("Deportista no encontrado con ID: " + deportistaId));
 
-            // Eliminar foto anterior si existe
-            if (deportista.getFotoPerfil() != null && !deportista.getFotoPerfil().isEmpty()) {
-                try {
-                    fileStorageService.eliminarFoto(deportista.getFotoPerfil());
-                } catch (Exception e) {
-                    // Log del error pero continuar
-                }
-            }
+            String fotoAnterior = deportista.getFotoPerfil();
 
-            // Guardar nueva foto
+            // Guardar primero la nueva foto: si falla la validacion o el guardado, la foto anterior sigue intacta
             String rutaFoto = fileStorageService.guardarFoto(archivo, "deportistas");
 
             // Actualizar deportista con la ruta de la foto
-            deportista.setFotoPerfil(rutaFoto);
-            deportistaRepository.save(deportista);
+            try {
+                deportista.setFotoPerfil(rutaFoto);
+                deportistaRepository.save(deportista);
+            } catch (RuntimeException e) {
+                // No quedo registrada: se descarta el archivo nuevo para no dejarlo huerfano
+                try {
+                    fileStorageService.eliminarFoto(rutaFoto);
+                } catch (Exception ignorado) {
+                    // el error original es el que importa
+                }
+                throw e;
+            }
+
+            // Solo cuando la nueva ya esta registrada se elimina la anterior
+            if (fotoAnterior != null && !fotoAnterior.isEmpty()) {
+                try {
+                    fileStorageService.eliminarFoto(fotoAnterior);
+                } catch (Exception e) {
+                    // Log del error pero continuar: preferible un archivo huerfano a perder la foto vigente
+                }
+            }
 
             return new UploadFotoDTO(
                     true,
