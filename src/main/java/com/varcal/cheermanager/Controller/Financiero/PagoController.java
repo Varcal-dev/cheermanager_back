@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.varcal.cheermanager.DTO.Comunes.PaginaDTO;
 import com.varcal.cheermanager.DTO.Financiero.PagoDTO;
+import com.varcal.cheermanager.Service.Caja.ConciliacionService;
 import com.varcal.cheermanager.Service.Financiero.PagoService;
 import com.varcal.cheermanager.DTO.Financiero.PagoResponseDTO;
 
@@ -30,9 +31,11 @@ import com.varcal.cheermanager.DTO.Financiero.PagoResponseDTO;
 public class PagoController {
 
     private final PagoService pagoService;
+    private final ConciliacionService conciliacionService;
 
-    public PagoController(PagoService pagoService) {
+    public PagoController(PagoService pagoService, ConciliacionService conciliacionService) {
         this.pagoService = pagoService;
+        this.conciliacionService = conciliacionService;
     }
 
     @PostMapping
@@ -104,6 +107,15 @@ public class PagoController {
     public ResponseEntity<PagoResponseDTO> actualizarEstado(@PathVariable Integer id, @RequestBody Map<String, String> body) {
         String nuevoEstado = body.get("estado");
         return ResponseEntity.ok(pagoService.actualizarEstado(id, nuevoEstado));
+    }
+
+    // Un pago conciliado no se anula: primero se le quita la conciliacion. Va aqui, y no bajo /api/conciliacion,
+    // para que no dependa del plan: un club que bajo de plan tambien debe poder corregir sus pagos ya conciliados.
+    @PatchMapping("/{id}/quitar-conciliacion")
+    @RequiresPermission("conciliar_pagos")
+    public ResponseEntity<Void> quitarConciliacion(@PathVariable Integer id) {
+        conciliacionService.marcar(List.of(id), false);
+        return ResponseEntity.noContent().build();
     }
 
     // Los pagos no se borran: se anulan con motivo (queda fecha y usuario).

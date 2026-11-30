@@ -8,6 +8,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.varcal.cheermanager.DTO.Inventario.MovimientoInventarioDTO;
@@ -227,7 +228,8 @@ public class VentaService {
     //  - cobro: si la venta creo su propia factura de tienda, se anulan sus pagos y la factura;
     //    si la venta se cargo a una factura ya existente (facturaId), esa factura NO se toca.
     // Todo en una sola transaccion: o se reversa completo o no se reversa nada.
-    @Transactional
+    // READ_COMMITTED: lo leido despues de bloquear la factura es lo ultimo confirmado (ver PagoService).
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public VentaResponseDTO anular(Integer id, String motivo) {
         String m = FacturaService.validarMotivo(motivo);
         // Lock: dos anulaciones simultaneas no pueden devolver el stock dos veces.
@@ -240,6 +242,9 @@ public class VentaService {
         Factura factura = venta.getFactura();
         if (esFacturaPropia(venta, factura) && !Boolean.TRUE.equals(factura.getAnulada())) {
             String motivoCobro = "Venta #" + id + " anulada: " + m;
+            // Bloquear la factura ANTES de leer sus pagos (mismo bloqueo que PagoService y ConciliacionService): asi
+            // no se escapa un pago, una confirmacion o una conciliacion que ocurra a la vez.
+            facturaRepository.findByIdForUpdate(factura.getId());
             for (PagoResponseDTO p : pagoService.listarPorFactura(factura.getId())) {
                 if (!"Anulado".equals(p.getEstado())) {
                     pagoService.anular(p.getId(), motivoCobro);

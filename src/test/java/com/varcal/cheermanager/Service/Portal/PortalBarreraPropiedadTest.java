@@ -279,6 +279,24 @@ class PortalBarreraPropiedadTest {
     }
 
     @Test
+    void el_portal_no_recibe_la_referencia_bancaria_ni_la_conciliacion() {
+        iniciarSesion(USUARIO_ACUDIENTE_A);
+        com.varcal.cheermanager.DTO.Financiero.PagoResponseDTO pago =
+                new com.varcal.cheermanager.DTO.Financiero.PagoResponseDTO();
+        pago.setMetodoPago("Transferencia bancaria");
+        pago.setReferencia("TRX-9");
+        pago.setConciliado(true);
+        pago.setConciliadoEn(java.time.LocalDateTime.now());
+        when(pagoService.listarPorPersona(101)).thenReturn(new java.util.ArrayList<>(List.of(pago)));
+
+        com.varcal.cheermanager.DTO.Financiero.PagoResponseDTO visto = portal.pagos(DEPORTISTA_HIJO_1).get(0);
+        org.junit.jupiter.api.Assertions.assertNull(visto.getReferencia());
+        org.junit.jupiter.api.Assertions.assertNull(visto.getConciliadoEn());
+        org.junit.jupiter.api.Assertions.assertFalse(visto.isConciliado());
+        org.junit.jupiter.api.Assertions.assertEquals("Transferencia bancaria", visto.getMetodoPago());
+    }
+
+    @Test
     void un_deportista_adulto_solo_ve_lo_suyo() throws Exception {
         iniciarSesion(USUARIO_DEPORTISTA_ADULTO);
         portal.facturas(DEPORTISTA_ADULTO);
