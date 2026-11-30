@@ -261,6 +261,38 @@ class VentaServiceTest {
     }
 
     @Test
+    void anularVentaConUnPagoConciliadoNoCambiaNadaHastaQuitarLaConciliacion() {
+        Tienda t = new Tienda();
+        VentaDTO d = t.ventaAPersona(null, 1, 2);
+        d.setMetodoPago("Transferencia");
+        VentaResponseDTO r = t.servicio.registrar(d);
+        t.w.pagos.get(0).setConciliadoEn(java.time.LocalDateTime.now());
+
+        RuntimeException e = assertThrows(RuntimeException.class,
+                () -> t.servicio.anular(r.getId(), "Cliente devolvio todo"));
+        assertTrue(e.getMessage().contains("conciliado"), e.getMessage());
+        assertEquals(8, (int) t.variantes.get(0).getStockActual());
+        assertEquals(1, t.inventario.movimientos.size()); // solo la salida de la venta
+        assertEquals(EstadoPago.Pagado, t.w.pagos.get(0).getEstado());
+        assertFalse(t.w.facturas.get(0).getAnulada());
+        assertNotEquals(Boolean.TRUE, t.ventas.get(0).getAnulada());
+
+        t.w.pagos.get(0).setConciliadoEn(null);
+        assertTrue(t.servicio.anular(r.getId(), "Cliente devolvio todo").getAnulada());
+        assertEquals(10, (int) t.variantes.get(0).getStockActual());
+    }
+
+    @Test
+    void anularVentaBloqueaLaFacturaAntesDeLeerSusPagos() {
+        Tienda t = new Tienda();
+        VentaResponseDTO r = t.servicio.registrar(t.ventaAPersona(null, 1, 1));
+        t.w.bitacora.clear();
+        t.servicio.anular(r.getId(), "Cliente devolvio todo");
+        int facturaId = t.w.facturas.get(0).getId();
+        assertEquals("bloquear factura " + facturaId, t.w.bitacora.get(0), t.w.bitacora.toString());
+    }
+
+    @Test
     void anularConCajaCerradaDelPagoBloqueaTodaLaAnulacion() {
         Tienda t = new Tienda();
         VentaResponseDTO r = t.servicio.registrar(t.ventaAPersona(null, 1, 2));

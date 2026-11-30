@@ -217,4 +217,79 @@ class PagoServiceTest {
         w.pagoService.registrarPago(d);
         assertEquals("NEQUI-998", w.pagos.get(0).getReferencia());
     }
+
+    // ---------- F0-2: un pago conciliado no se anula ----------
+
+    private static Pago pagoConciliado(MundoFinanciero w, Factura f, String monto, EstadoPago estado) {
+        Pago p = w.pagoDirecto(f, monto, estado, com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy());
+        p.getMetodoPago().setMetodo("Transferencia bancaria");
+        p.setReferencia("TRX-1");
+        p.setConciliadoEn(java.time.LocalDateTime.now());
+        p.setConciliadoPorUsuarioId(7);
+        return p;
+    }
+
+    @Test
+    void unPagoConciliadoNoSeAnulaYElMensajeDiceQueHacer() {
+        MundoFinanciero w = new MundoFinanciero();
+        Factura f = w.factura(1, "100000", com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy().plusDays(5));
+        Pago p = pagoConciliado(w, f, "60000", EstadoPago.Pagado);
+        RuntimeException e = assertThrows(RuntimeException.class,
+                () -> w.pagoService.anular(p.getId(), "Cobro duplicado"));
+        assertTrue(e.getMessage().contains("conciliado"), e.getMessage());
+        assertTrue(e.getMessage().contains(f.getNumeroFactura()), e.getMessage());
+        assertTrue(e.getMessage().contains("conciliar pagos"), e.getMessage());
+        // nada cambia
+        assertEquals(EstadoPago.Pagado, p.getEstado());
+        assertNull(p.getMotivoAnulacion());
+        assertNull(p.getFechaAnulacion());
+        assertNotNull(p.getConciliadoEn());
+        assertTrue(Fakes.igual("40000", w.pagoService.calcularSaldoPendiente(f.getId())));
+    }
+
+    @Test
+    void unaMarcaAntiguaEnUnPagoNoPagadoNoImpideAnularNiSeMuestraComoConciliado() {
+        MundoFinanciero w = new MundoFinanciero();
+        Factura f = w.factura(1, "100000", com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy().plusDays(5));
+        Pago p = pagoConciliado(w, f, "60000", EstadoPago.Pendiente);
+        PagoResponseDTO antes = w.pagoService.obtenerPorId(p.getId());
+        assertFalse(antes.isConciliado());
+        assertNull(antes.getConciliadoEn());
+        assertEquals("Anulado", w.pagoService.anular(p.getId(), "Ya no aplica").getEstado());
+    }
+
+    @Test
+    void confirmarUnPendienteLimpiaUnaMarcaAntiguaPeroReconfirmarConservaLaConciliacion() {
+        MundoFinanciero w = new MundoFinanciero();
+        Factura f = w.factura(1, "100000", com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy().plusDays(5));
+        Pago antiguo = pagoConciliado(w, f, "30000", EstadoPago.Vencido);
+        assertFalse(w.pagoService.actualizarEstado(antiguo.getId(), "Pagado").isConciliado());
+        assertNull(antiguo.getConciliadoEn());
+        assertNull(antiguo.getConciliadoPorUsuarioId());
+
+        Pago conciliado = pagoConciliado(w, f, "30000", EstadoPago.Pagado);
+        assertTrue(w.pagoService.actualizarEstado(conciliado.getId(), "Pagado").isConciliado()); // doble clic
+        assertNotNull(conciliado.getConciliadoEn());
+    }
+
+    @Test
+    void siLaConfirmacionSeRechazaPorSobrepagoNoSeTocaLaMarca() {
+        MundoFinanciero w = new MundoFinanciero();
+        Factura f = w.factura(1, "100000", com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy().plusDays(5));
+        Pago antiguo = pagoConciliado(w, f, "80000", EstadoPago.Pendiente);
+        w.pagoDirecto(f, "50000", EstadoPago.Pagado, com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy());
+        assertThrows(RuntimeException.class, () -> w.pagoService.actualizarEstado(antiguo.getId(), "Pagado"));
+        assertNotNull(antiguo.getConciliadoEn());
+    }
+
+    @Test
+    void laRespuestaTraeReferenciaYConciliacion() {
+        MundoFinanciero w = new MundoFinanciero();
+        Factura f = w.factura(1, "100000", com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy().plusDays(5));
+        Pago p = pagoConciliado(w, f, "60000", EstadoPago.Pagado);
+        PagoResponseDTO r = w.pagoService.obtenerPorId(p.getId());
+        assertEquals("TRX-1", r.getReferencia());
+        assertTrue(r.isConciliado());
+        assertEquals(p.getConciliadoEn(), r.getConciliadoEn());
+    }
 }
