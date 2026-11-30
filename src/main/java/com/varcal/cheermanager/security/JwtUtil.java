@@ -24,6 +24,14 @@ public class JwtUtil {
     @Value("${jwt.expiration-ms}")
     private long jwtExpirationMs;
 
+    /**
+     * Vida maxima ABSOLUTA de una sesion (S-2). Renovar el token (/api/refresh-token) no la extiende: el token
+     * renovado hereda el claim "sesionInicio" y su expiracion nunca pasa de sesionInicio + este tope.
+     * Valor por defecto = 12 h (jornada completa); configurable con JWT_MAX_SESSION_MS.
+     */
+    @Value("${jwt.max-session-ms:43200000}")
+    private long maxSessionMs = 12L * 60 * 60 * 1000;
+
     private Key key;
 
     @PostConstruct
@@ -36,9 +44,26 @@ public class JwtUtil {
         }
     }
 
+    /** Token de un login: la sesion empieza ahora. */
     public String generateToken(Long userId, String email, String rol, List<String> permisos, Integer clubId) {
+        return construir(userId, email, rol, permisos, clubId, new Date());
+    }
+
+    /**
+     * Token de una RENOVACION: conserva el inicio de la sesion original, de modo que la sesion no se pueda
+     * alargar indefinidamente renovando (ver maxSessionMs).
+     */
+    public String generateTokenRenovado(Long userId, String email, String rol, List<String> permisos, Integer clubId,
+            Date sesionInicio) {
+        return construir(userId, email, rol, permisos, clubId, sesionInicio);
+    }
+
+    private String construir(Long userId, String email, String rol, List<String> permisos, Integer clubId,
+            Date sesionInicio) {
         Date now = new Date();
-        Date expiryDate = new Date(now.getTime() + jwtExpirationMs);
+        long finSesion = sesionInicio.getTime() + maxSessionMs;
+        // La expiracion nunca pasa del fin de la sesion: asi la sesion termina justo en el tope, sin dejar un token vivo despues.
+        Date expiryDate = new Date(Math.min(now.getTime() + jwtExpirationMs, finSesion));
 
         return Jwts.builder()
                 .setSubject(email)
@@ -48,8 +73,27 @@ public class JwtUtil {
                 .claim("clubId", clubId)
                 .claim("roles", rol)
                 .claim("permisos", permisos)
+                .claim("sesionInicio", sesionInicio.getTime())
                 .signWith(key, SignatureAlgorithm.HS256)
                 .compact();
+    }
+
+    /**
+     * Inicio de la sesion a la que pertenece el token. Los tokens emitidos antes de este cambio no traen el claim:
+     * se usa su fecha de emision (la primera renovacion los "ancla"; nadie queda fuera al desplegar).
+     */
+    public Date getSesionInicio(String token) {
+        Claims claims = getClaims(token);
+        Object v = claims.get("sesionInicio");
+        if (v instanceof Number n) {
+            return new Date(n.longValue());
+        }
+        return claims.getIssuedAt();
+    }
+
+    /** true si la sesion del token ya supero la vida maxima absoluta: no se puede renovar. */
+    public boolean sesionAgotada(String token) {
+        return System.currentTimeMillis() >= getSesionInicio(token).getTime() + maxSessionMs;
     }
 
     /**

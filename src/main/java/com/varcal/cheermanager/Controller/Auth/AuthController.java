@@ -141,9 +141,15 @@ public class AuthController {
                     "message", "La sesion de soporte no se renueva: vuelve a entrar desde Plataforma"));
         }
 
+        // Vida maxima absoluta de la sesion (S-2): renovar no la extiende. Pasado el tope hay que iniciar sesion de nuevo.
+        if (jwtUtil.sesionAgotada(token)) {
+            return ResponseEntity.status(401).body(Map.of("success", false,
+                    "message", "La sesion supero el tiempo maximo permitido: inicia sesion de nuevo"));
+        }
+
         Long userId = jwtUtil.getUserId(token);
         // Se re-valida al usuario y se recalculan sus permisos (antes se copiaban los del token viejo).
-        return authService.refrescarToken(userId)
+        return authService.refrescarToken(userId, jwtUtil.getSesionInicio(token))
                 .map(newToken -> {
                     // El token anterior queda invalidado.
                     tokenBlacklistService.blacklistToken(token, jwtUtil.getClaims(token).getExpiration());

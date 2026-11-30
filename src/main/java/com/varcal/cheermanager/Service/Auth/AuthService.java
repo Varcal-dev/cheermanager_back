@@ -120,27 +120,37 @@ public class AuthService {
         return LoginResult.fail("invalid_credentials");
     }
 
-    /** Emite un JWT con los permisos ACTUALES del usuario (login y refresh). */
+    /** Emite un JWT de LOGIN con los permisos ACTUALES del usuario: la sesion empieza ahora. */
     @Transactional(readOnly = true)
     public String emitirToken(Usuario user) {
-        Set<String> permisos = usuarioService.obtenerPermisos(user.getId());
-        List<String> permisosList = new ArrayList<>(permisos);
-
-        String rolNombre = "";
-        if (user.getRol() != null) {
-            rolNombre = user.getRol().getNombre();
-        } else if (user.getRoles() != null && !user.getRoles().isEmpty()) {
-            rolNombre = user.getRoles().stream().map(Rol::getNombre).collect(Collectors.joining(", "));
-        }
-        return jwtUtil.generateToken(user.getId().longValue(), user.getEmail(), rolNombre, permisosList, user.getClubId());
+        return jwtUtil.generateToken(user.getId().longValue(), user.getEmail(), nombreRol(user),
+                permisosDe(user), user.getClubId());
     }
 
-    /** Refresh: solo si el usuario sigue existiendo/activo (el @SQLRestriction lo garantiza). */
+    private List<String> permisosDe(Usuario user) {
+        return new ArrayList<>(usuarioService.obtenerPermisos(user.getId()));
+    }
+
+    private static String nombreRol(Usuario user) {
+        if (user.getRol() != null) {
+            return user.getRol().getNombre();
+        }
+        if (user.getRoles() != null && !user.getRoles().isEmpty()) {
+            return user.getRoles().stream().map(Rol::getNombre).collect(Collectors.joining(", "));
+        }
+        return "";
+    }
+
+    /**
+     * Refresh: solo si el usuario sigue existiendo/activo (el @SQLRestriction lo garantiza). El token nuevo conserva
+     * el inicio de la sesion original (sesionInicio) para que renovar no alargue la sesion mas alla del tope.
+     */
     @Transactional(readOnly = true)
-    public Optional<String> refrescarToken(Long userId) {
+    public Optional<String> refrescarToken(Long userId, java.util.Date sesionInicio) {
         return userRepository.findById(userId)
                 .filter(u -> !Boolean.TRUE.equals(u.getBloqueado()))
-                .map(this::emitirToken);
+                .map(u -> jwtUtil.generateTokenRenovado(u.getId().longValue(), u.getEmail(), nombreRol(u),
+                        permisosDe(u), u.getClubId(), sesionInicio));
     }
 
     /**
