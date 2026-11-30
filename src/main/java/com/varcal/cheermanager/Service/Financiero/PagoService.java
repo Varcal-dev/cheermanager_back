@@ -249,6 +249,13 @@ public class PagoService {
             }
         }
 
+        // Una conciliacion solo vale sobre dinero recibido: un pago que se confirma ahora entra sin conciliar
+        // (datos antiguos podian conservar la marca de cuando estuvo Pagado).
+        if (estado == EstadoPago.Pagado && pago.getEstado() != EstadoPago.Pagado) {
+            pago.setConciliadoEn(null);
+            pago.setConciliadoPorUsuarioId(null);
+        }
+
         pago.setEstado(estado);
         Pago guardado = pagoRepository.save(pago);
         return toResponseDTO(guardado);
@@ -261,6 +268,13 @@ public class PagoService {
         Pago pago = bloquearFacturaYLeerPago(id);
         if (pago.getEstado() == EstadoPago.Anulado) {
             throw new RuntimeException("El pago ya esta anulado");
+        }
+        // F0-2: lo que ya se verifico contra el banco no se anula sin quitar antes la conciliacion.
+        if (estaConciliado(pago)) {
+            throw new RuntimeException("El pago #" + pago.getId() + " de la factura "
+                    + pago.getFactura().getNumeroFactura() + " está conciliado con el banco y no se puede anular. "
+                    + "Primero quita la conciliación en Pagos (requiere el permiso «conciliar pagos») "
+                    + "y repite la anulación.");
         }
         if (pago.getEstado() == EstadoPago.Pagado) {
             cajaService.exigirDiaAbierto(pago.getFecha());
@@ -278,7 +292,8 @@ public class PagoService {
      * pago. Asi esas operaciones van en serie y cada una ve lo que dejo la anterior. Quien llame debe abrir la
      * transaccion en READ_COMMITTED: con el REPEATABLE_READ de MySQL, la primera lectura fija una foto de los datos
      * y la suma de pagos no veria lo confirmado mientras se esperaba el bloqueo.
-     * Si ya hay una transaccion abierta (anulacion de ventas) se usa el aislamiento de esa transaccion.
+     * Si ya hay una transaccion abierta se usa la de quien llama: la anulacion de ventas tambien es READ_COMMITTED
+     * y bloquea la factura antes de leer sus pagos.
      */
     private Pago bloquearFacturaYLeerPago(Integer id) {
         Integer facturaId = pagoRepository.buscarFacturaId(id)
@@ -336,9 +351,17 @@ public class PagoService {
         dto.setSaldoPendienteFactura(factura.getTotal().subtract(yaPagado));
         dto.setMotivoAnulacion(pago.getMotivoAnulacion());
         dto.setFechaAnulacion(pago.getFechaAnulacion());
+        dto.setReferencia(pago.getReferencia());
+        dto.setConciliado(estaConciliado(pago));
+        dto.setConciliadoEn(estaConciliado(pago) ? pago.getConciliadoEn() : null);
 
         return dto;
 
+    }
+
+    /** Conciliado = dinero recibido (Pagado) y cruzado con el banco. Una marca antigua en otro estado no cuenta. */
+    private static boolean estaConciliado(Pago pago) {
+        return pago.getEstado() == EstadoPago.Pagado && pago.getConciliadoEn() != null;
     }
 
     /** Referencia del comprobante: sin espacios sobrantes, vacia = null y maximo 100 caracteres (largo de la columna). */

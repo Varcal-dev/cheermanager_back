@@ -42,6 +42,9 @@ public class MundoFinanciero {
 
     public final FacturaService facturaService;
     public FacturaRepository facturaRepository;
+    public PagoRepository pagoRepository;
+    /** Orden de bloqueos y lecturas de pagos ("bloquear factura 1", "leer pago 2"...), para probar que se bloquea antes. */
+    public final List<String> bitacora = new ArrayList<>();
     public PersonaRepository personaRepository;
     public final PagoService pagoService;
     private int seqFactura = 1;
@@ -62,7 +65,10 @@ public class MundoFinanciero {
         Repo eventoRepo = new Repo().on("existsById", a -> eventosExistentes.contains((Integer) a[0]));
 
         Repo facturaRepo = new Repo()
-                .on("findByIdForUpdate", a -> buscarFactura((Integer) a[0]))
+                .on("findByIdForUpdate", a -> {
+                    bitacora.add("bloquear factura " + a[0]);
+                    return buscarFactura((Integer) a[0]);
+                })
                 .on("findById", a -> buscarFactura((Integer) a[0]))
                 .on("existsById", a -> buscarFactura((Integer) a[0]).isPresent())
                 .on("countByNumeroFacturaStartingWith", a -> facturas.stream()
@@ -84,7 +90,10 @@ public class MundoFinanciero {
                 });
 
         Repo pagoRepo = new Repo()
-                .on("findById", a -> pagos.stream().filter(p -> p.getId().equals(a[0])).findFirst())
+                .on("findById", a -> {
+                    bitacora.add("leer pago " + a[0]);
+                    return pagos.stream().filter(p -> p.getId().equals(a[0])).findFirst();
+                })
                 .on("findAll", a -> new ArrayList<>(pagos))
                 .on("buscarFacturaId", a -> pagos.stream().filter(p -> p.getId().equals(a[0])).findFirst()
                         .map(p -> p.getFactura().getId()))
@@ -126,6 +135,7 @@ public class MundoFinanciero {
                 pagoRepoProxy, Fakes.proxy(EventoRepository.class, eventoRepo));
 
         this.facturaRepository = facturaRepoProxy;
+        this.pagoRepository = pagoRepoProxy;
         this.personaRepository = Fakes.proxy(PersonaRepository.class, personaRepo);
         pagoService = new PagoService();
         Fakes.inyectar(pagoService, "pagoRepository", pagoRepoProxy);

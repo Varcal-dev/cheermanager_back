@@ -43,6 +43,14 @@ class FuncionesServiceTest {
     }
 
     @Test
+    void quitarLaConciliacionDeUnPagoNoDependeDelPlanPeroConciliarSi() {
+        // F0-2: un club que bajo de plan debe poder quitar la conciliacion para anular un pago.
+        assertTrue(FuncionesService.reglaDe("/api/pagos/5/quitar-conciliacion", "PATCH").isEmpty());
+        assertEquals("CONCILIACION_BANCARIA",
+                FuncionesService.reglaDe("/api/conciliacion/marcar", "POST").orElseThrow().funcion());
+    }
+
+    @Test
     void preflightCorsNuncaSeFrena() {
         assertTrue(FuncionesService.reglaDe("/api/viajes", "OPTIONS").isEmpty());
         assertTrue(FuncionesService.reglaDe(null, "GET").isEmpty());

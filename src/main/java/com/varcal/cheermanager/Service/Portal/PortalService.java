@@ -199,7 +199,14 @@ public class PortalService {
     }
 
     public List<PagoResponseDTO> pagos(Integer deportistaId) {
-        return pagoService.listarPorPersona(propio(deportistaId).getPersona().getId());
+        List<PagoResponseDTO> pagos = pagoService.listarPorPersona(propio(deportistaId).getPersona().getId());
+        // Referencia bancaria y conciliacion son control interno del club: el portal no las recibe.
+        pagos.forEach(p -> {
+            p.setReferencia(null);
+            p.setConciliado(false);
+            p.setConciliadoEn(null);
+        });
+        return pagos;
     }
 
     public List<AsistenciaItem> asistencias(Integer deportistaId, LocalDate desde, LocalDate hasta) {

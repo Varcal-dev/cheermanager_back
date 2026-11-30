@@ -4,12 +4,16 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.SortedSet;
+import java.util.TreeSet;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.varcal.cheermanager.config.ErrorPublico;
@@ -17,6 +21,7 @@ import com.varcal.cheermanager.Models.Financiero.EstadoPago;
 import com.varcal.cheermanager.Models.Financiero.Pago;
 import com.varcal.cheermanager.Service.Financiero.FacturaService;
 import com.varcal.cheermanager.Service.Importacion.CsvUtil;
+import com.varcal.cheermanager.repository.Financiero.FacturaRepository;
 import com.varcal.cheermanager.repository.Financiero.PagoRepository;
 
 /**
@@ -46,9 +51,26 @@ public class ConciliacionService {
     }
 
     private final PagoRepository pagos;
+    private final FacturaRepository facturas;
 
-    public ConciliacionService(PagoRepository pagos) {
+    public ConciliacionService(PagoRepository pagos, FacturaRepository facturas) {
         this.pagos = pagos;
+        this.facturas = facturas;
+    }
+
+    /**
+     * Antes de leer y guardar un pago se bloquea su factura (mismo bloqueo que registrar, confirmar y anular): si no,
+     * un guardado con datos viejos podria revivir un pago recien anulado, o anularse uno recien conciliado. Con
+     * varias facturas se bloquean en orden de id para que dos operaciones masivas no se bloqueen entre si. Requiere
+     * transaccion READ_COMMITTED, para que lo leido despues del bloqueo sea lo ultimo confirmado.
+     */
+    private void bloquearFacturasDe(Collection<Integer> pagoIds) {
+        SortedSet<Integer> facturaIds = new TreeSet<>();
+        for (Integer id : pagoIds) {
+            facturaIds.add(pagos.buscarFacturaId(id)
+                    .orElseThrow(() -> new RuntimeException("Pago no encontrado con ID: " + id)));
+        }
+        facturaIds.forEach(facturas::findByIdForUpdate);
     }
 
     private static PagoFila fila(Pago p) {
@@ -83,7 +105,7 @@ public class ConciliacionService {
         return out;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public int marcar(List<Integer> ids, boolean conciliado) {
         if (ids == null || ids.isEmpty()) {
             throw new RuntimeException("Selecciona al menos un pago");
@@ -94,7 +116,9 @@ public class ConciliacionService {
         int n = 0;
         Integer usuario = FacturaService.usuarioActualId();
         LocalDateTime ahora = LocalDateTime.now();
-        for (Integer id : new LinkedHashSet<>(ids)) {
+        LinkedHashSet<Integer> unicos = new LinkedHashSet<>(ids);
+        bloquearFacturasDe(unicos);
+        for (Integer id : unicos) {
             Pago p = pagos.findById(id).orElseThrow(() -> new RuntimeException("Pago no encontrado con ID: " + id));
             if (p.getEstado() != EstadoPago.Pagado) {
                 throw new RuntimeException("El pago " + id + " no esta en estado Pagado: no se puede conciliar");
@@ -119,8 +143,9 @@ public class ConciliacionService {
         return n;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public PagoFila actualizarReferencia(Integer id, String referencia) {
+        bloquearFacturasDe(List.of(id));
         Pago p = pagos.findById(id).orElseThrow(() -> new RuntimeException("Pago no encontrado con ID: " + id));
         String r = referencia == null ? "" : referencia.trim();
         if (r.length() > 100) {

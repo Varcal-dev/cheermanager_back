@@ -57,6 +57,9 @@ import com.varcal.cheermanager.Models.Financiero.Factura;
 import com.varcal.cheermanager.Models.Personas.Persona;
 import com.varcal.cheermanager.DTO.Financiero.ResumenGeneracionCobrosDTO;
 import com.varcal.cheermanager.Service.Financiero.PagoService;
+import com.varcal.cheermanager.Service.Caja.ConciliacionService;
+import com.varcal.cheermanager.Service.Inventario.VentaService;
+import com.varcal.cheermanager.DTO.Inventario.VentaDTO;
 import com.varcal.cheermanager.Service.Org_dep.InscripcionService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -107,6 +110,8 @@ class MySqlRealIT {
     @Autowired JdbcTemplate jdbc;
     @Autowired javax.sql.DataSource dataSource;
     @Autowired PagoService pagoService;
+    @Autowired ConciliacionService conciliacionService;
+    @Autowired VentaService ventaService;
     @Autowired FacturaService facturaService;
     @Autowired PersonaService personaService;
     @Autowired UsuarioService usuarioService;
@@ -298,6 +303,107 @@ class MySqlRealIT {
         assertTrue(resultados.get(0), "la anulacion debe completarse");
         assertEquals("Anulado", pago.get("estado"));
         assertEquals("Anulado durante la prueba", pago.get("motivo_anulacion"));
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // F0-2: conciliar y anular van en serie. Un pago anulado no revive y uno conciliado no se anula.
+    // ---------------------------------------------------------------------------------------------------------
+
+    private Integer metodoTransferenciaClub2() {
+        return TenantContext.runAs(2, () -> metodoPagoRepository.findAll().stream()
+                .filter(m -> m.getMetodo().startsWith("Transferencia")).findFirst().orElseThrow().getId());
+    }
+
+    private Integer registrarTransferenciaClub2(Integer facturaId, String monto) {
+        Integer metodoId = metodoTransferenciaClub2();
+        Integer tipoId = TenantContext.runAs(2, () -> tipoPagoRepository.findAll().get(0).getId());
+        pagarEnClub2(facturaId, monto, tipoId, metodoId);
+        return jdbc.queryForObject("SELECT MAX(id) FROM pagos WHERE factura_id = ?", Integer.class, facturaId);
+    }
+
+    private void pagarEnClub2(Integer facturaId, String monto, Integer tipoId, Integer metodoId) {
+        TenantContext.runAs(2, () -> pagar(facturaId, monto, tipoId, metodoId));
+    }
+
+    @Test
+    void conciliarMientrasSeAnulaNoRevivePago() throws Exception {
+        Integer facturaId = crearFacturaConcurrenciaClub2("100000.00");
+        Integer pagoId = registrarTransferenciaClub2(facturaId, "80000.00");
+
+        List<Boolean> resultados = ejecutarConLaFacturaBloqueada(facturaId, List.of(
+                () -> pagoService.anular(pagoId, "Anulado durante la prueba"),
+                () -> conciliacionService.marcar(List.of(pagoId), true)));
+
+        Map<String, Object> pago = jdbc.queryForMap(
+                "SELECT estado, motivo_anulacion, conciliado_en FROM pagos WHERE id = ?", pagoId);
+        assertTrue(resultados.get(0), "la anulacion debe completarse");
+        assertFalse(resultados.get(1), "no se concilia un pago anulado");
+        assertEquals("Anulado", pago.get("estado"));
+        assertEquals("Anulado durante la prueba", pago.get("motivo_anulacion"));
+        assertNull(pago.get("conciliado_en"));
+    }
+
+    @Test
+    void anularMientrasSeConciliaSeRechaza() throws Exception {
+        Integer facturaId = crearFacturaConcurrenciaClub2("100000.00");
+        Integer pagoId = registrarTransferenciaClub2(facturaId, "80000.00");
+
+        List<Boolean> resultados = ejecutarConLaFacturaBloqueada(facturaId, List.of(
+                () -> conciliacionService.marcar(List.of(pagoId), true),
+                () -> pagoService.anular(pagoId, "Anulado durante la prueba")));
+
+        Map<String, Object> pago = jdbc.queryForMap("SELECT estado, conciliado_en FROM pagos WHERE id = ?", pagoId);
+        assertTrue(resultados.get(0), "la conciliacion debe completarse");
+        assertFalse(resultados.get(1), "no se anula un pago conciliado");
+        assertEquals("Pagado", pago.get("estado"));
+        assertNotNull(pago.get("conciliado_en"));
+    }
+
+    @Test
+    void anularUnaVentaMientrasSeConciliaSuPagoSeRechazaCompleta() throws Exception {
+        Long usuarioId = crearUsuarioClub2();
+        Integer varianteId = crearVarianteConStock(5);
+        Integer ventaId = comoUsuario(usuarioId, () -> TenantContext.runAs(2, () -> {
+            Persona p = new Persona();
+            p.setNombre("Prueba");
+            p.setApellidos("F02 " + System.nanoTime());
+            p = personaRepository.save(p);
+            VentaDTO.ItemVentaDTO item = new VentaDTO.ItemVentaDTO();
+            item.setProductoVarianteId(varianteId);
+            item.setCantidad(2);
+            VentaDTO dto = new VentaDTO();
+            dto.setPersonaId(p.getId());
+            dto.setMetodoPago("Transferencia");
+            dto.setItems(List.of(item));
+            return ventaService.registrar(dto).getId();
+        }));
+        Integer facturaId = jdbc.queryForObject("SELECT factura_id FROM ventas WHERE id = ?", Integer.class, ventaId);
+        Integer pagoId = jdbc.queryForObject("SELECT id FROM pagos WHERE factura_id = ?", Integer.class, facturaId);
+
+        List<Boolean> resultados = ejecutarConLaFacturaBloqueada(facturaId, List.of(
+                () -> conciliacionService.marcar(List.of(pagoId), true),
+                () -> comoUsuario(usuarioId, () -> ventaService.anular(ventaId, "Anulada durante la prueba"))));
+
+        assertTrue(resultados.get(0), "la conciliacion debe completarse");
+        assertFalse(resultados.get(1), "no se anula una venta con un pago conciliado");
+        assertEquals("Pagado",
+                jdbc.queryForObject("SELECT estado FROM pagos WHERE id = ?", String.class, pagoId));
+        assertEquals(3, jdbc.queryForObject("SELECT stock_actual FROM producto_variantes WHERE id = ?",
+                Integer.class, varianteId), "el stock no se devuelve");
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM ventas WHERE id = ? AND anulada = TRUE",
+                Integer.class, ventaId));
+    }
+
+    /** Ejecuta con el usuario autenticado (los movimientos de inventario lo exigen) en el hilo actual. */
+    private <T> T comoUsuario(Long usuarioId, java.util.function.Supplier<T> accion) {
+        UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken("it", null, List.of());
+        auth.setDetails(Map.of("userId", usuarioId));
+        SecurityContextHolder.getContext().setAuthentication(auth);
+        try {
+            return accion.get();
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------
