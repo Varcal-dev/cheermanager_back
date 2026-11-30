@@ -90,6 +90,8 @@ public class MundoFinanciero {
                         .map(p -> p.getFactura().getId()))
                 .on("findByFacturaId", a -> pagos.stream()
                         .filter(p -> p.getFactura().getId().equals(a[0])).toList())
+                .on("findByClaveIdempotencia", a -> pagos.stream()
+                        .filter(p -> a[0] != null && a[0].equals(p.getClaveIdempotencia())).findFirst())
                 .on("sumarMontoPagadoPorFactura", a -> pagadoDe((Integer) a[0]))
                 .on("pagadoPorFacturas", a -> {
                     Map<Integer, BigDecimal> m = new HashMap<>();

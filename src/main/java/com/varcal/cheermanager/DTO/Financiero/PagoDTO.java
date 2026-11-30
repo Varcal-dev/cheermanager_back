@@ -30,6 +30,13 @@ public class PagoDTO {
     private BigDecimal monto;
     /** Opcional: comprobante o referencia del banco. */
     private String referencia;
+    /**
+     * Opcional (F-1): identifica la solicitud. Si se repite con la misma clave, no se crea un segundo pago: se devuelve
+     * el primero. Solo letras, numeros, guion y guion bajo (el front envia un UUID).
+     */
+    @jakarta.validation.constraints.Pattern(regexp = "^[A-Za-z0-9_-]{8,64}$",
+            message = "La clave de la solicitud no es valida")
+    private String claveIdempotencia;
 
     // Getters y setters (Lombok @Data)
 }

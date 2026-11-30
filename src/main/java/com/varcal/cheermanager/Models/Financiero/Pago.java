@@ -67,6 +67,14 @@ public class Pago {
     @Column(name = "referencia", length = 100)
     private String referencia;
 
+    /**
+     * Clave de idempotencia de la solicitud que creo el pago (V48). Si la misma solicitud se repite (reintento tras
+     * un error de red, doble envio), se devuelve este pago en vez de crear otro. Null en pagos sin clave.
+     */
+    @Column(name = "clave_idempotencia", length = 64)
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String claveIdempotencia;
+
     /** Se llena cuando el pago se cruzo con el extracto del banco. */
     @Column(name = "conciliado_en")
     private java.time.LocalDateTime conciliadoEn;

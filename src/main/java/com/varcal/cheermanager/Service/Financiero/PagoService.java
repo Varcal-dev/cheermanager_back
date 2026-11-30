@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -50,11 +51,24 @@ public class PagoService {
     // Ambas operaciones deben verse como una unidad para evitar que dos pagos
     // simultáneos sobre la misma factura se cuelen sin validar correctamente
     // el saldo (carrera entre el cálculo y el guardado).
-    @Transactional
+    //
+    // READ_COMMITTED (igual que anular y actualizarEstado): tras obtener el lock de la factura, toda lectura ve lo ultimo
+    // confirmado. Asi, si dos solicitudes con la misma clave compiten, la segunda ve el pago de la primera.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public PagoResponseDTO registrarPago(PagoDTO dto) {
         // Lock pesimista sobre la factura: los pagos de una misma factura se procesan en serie.
         Factura factura = facturaRepository.findByIdForUpdate(dto.getFacturaId())
                 .orElseThrow(() -> new RuntimeException("Factura no encontrada con ID: " + dto.getFacturaId()));
+
+        // Idempotencia (F-1): una solicitud repetida devuelve el pago ya creado, sin validar ni registrar de nuevo.
+        // Va despues del lock para que dos solicitudes iguales y simultaneas se procesen en serie.
+        String clave = dto.getClaveIdempotencia();
+        if (clave != null && !clave.isBlank()) {
+            Optional<Pago> previo = pagoRepository.findByClaveIdempotencia(clave);
+            if (previo.isPresent()) {
+                return reutilizarPagoDeLaMismaSolicitud(previo.get(), dto);
+            }
+        }
 
         TipoPago tipoPago = tipoPagoRepository.findById(dto.getTipoPagoId())
                 .orElseThrow(() -> new RuntimeException("Tipo de pago no encontrado con ID: " + dto.getTipoPagoId()));
@@ -111,9 +125,28 @@ public class PagoService {
         pago.setFecha(dto.getFecha());
         pago.setEstado(estado);
         pago.setMonto(dto.getMonto());
+        pago.setClaveIdempotencia(clave == null || clave.isBlank() ? null : clave);
 
         Pago guardado = pagoRepository.save(pago);
         return toResponseDTO(guardado);
+    }
+
+    /**
+     * La clave ya fue usada: si la solicitud es la misma (misma factura y monto) se devuelve el pago original; si trae
+     * otros datos es un error del cliente (reutilizo una clave) y no se registra nada.
+     */
+    private PagoResponseDTO reutilizarPagoDeLaMismaSolicitud(Pago previo, PagoDTO dto) {
+        boolean mismaFactura = previo.getFactura() != null && previo.getFactura().getId().equals(dto.getFacturaId());
+        boolean mismoMonto = dto.getMonto() != null && previo.getMonto().compareTo(dto.getMonto()) == 0;
+        if (!mismaFactura || !mismoMonto) {
+            throw new RuntimeException("Esta solicitud ya se registro con otros datos. Recarga la lista de pagos "
+                    + "y vuelve a abrir el formulario antes de registrar un pago distinto");
+        }
+        if (previo.getEstado() == EstadoPago.Anulado) {
+            throw new RuntimeException("Esta solicitud ya se registro y luego el pago fue anulado. "
+                    + "Abre el formulario de nuevo si quieres registrar otro pago");
+        }
+        return toResponseDTO(previo);
     }
 
     public List<PagoResponseDTO> listar() {

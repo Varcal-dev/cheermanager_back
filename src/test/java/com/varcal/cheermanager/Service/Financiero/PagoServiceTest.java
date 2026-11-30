@@ -217,4 +217,107 @@ class PagoServiceTest {
         w.pagoService.registrarPago(d);
         assertEquals("NEQUI-998", w.pagos.get(0).getReferencia());
     }
+
+    // ------------------------------------------------------------------ F-1: idempotencia
+
+    static PagoDTO conClave(PagoDTO d, String clave) {
+        d.setClaveIdempotencia(clave);
+        return d;
+    }
+
+    static LocalDate hoy() {
+        return com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy();
+    }
+
+    @Test
+    void laMismaSolicitudDosVecesRegistraUnSoloPagoYDevuelveElMismo() {
+        MundoFinanciero w = new MundoFinanciero();
+        Factura f = w.factura(1, "100000", hoy().plusDays(5));
+        PagoResponseDTO r1 = w.pagoService.registrarPago(conClave(dto(f.getId(), "40000", "Pagado", hoy()), "clave-abc-12345"));
+        PagoResponseDTO r2 = w.pagoService.registrarPago(conClave(dto(f.getId(), "40000", "Pagado", hoy()), "clave-abc-12345"));
+
+        assertEquals(1, w.pagos.size(), "el reintento no debe crear otro pago");
+        assertEquals(r1.getId(), r2.getId());
+        assertTrue(Fakes.igual("60000", w.pagoService.calcularSaldoPendiente(f.getId())), "el saldo se descuenta una sola vez");
+    }
+
+    @Test
+    void clavesDistintasConLosMismosDatosSiCreanDosPagos() {
+        // Dos abonos iguales a proposito (el usuario abre el formulario dos veces) siguen siendo posibles.
+        MundoFinanciero w = new MundoFinanciero();
+        Factura f = w.factura(1, "100000", hoy().plusDays(5));
+        w.pagoService.registrarPago(conClave(dto(f.getId(), "30000", "Pagado", hoy()), "clave-uno-11111"));
+        w.pagoService.registrarPago(conClave(dto(f.getId(), "30000", "Pagado", hoy()), "clave-dos-22222"));
+        assertEquals(2, w.pagos.size());
+        assertTrue(Fakes.igual("40000", w.pagoService.calcularSaldoPendiente(f.getId())));
+    }
+
+    @Test
+    void sinClaveElComportamientoEsElDeSiempre() {
+        MundoFinanciero w = new MundoFinanciero();
+        Factura f = w.factura(1, "100000", hoy().plusDays(5));
+        w.pagoService.registrarPago(dto(f.getId(), "30000", "Pagado", hoy()));
+        w.pagoService.registrarPago(dto(f.getId(), "30000", "Pagado", hoy()));
+        assertEquals(2, w.pagos.size());
+        assertNull(w.pagos.get(0).getClaveIdempotencia());
+    }
+
+    @Test
+    void laMismaClaveConOtroMontoOOtraFacturaSeRechazaYNoRegistraNada() {
+        MundoFinanciero w = new MundoFinanciero();
+        Factura f1 = w.factura(1, "100000", hoy().plusDays(5));
+        Factura f2 = w.factura(2, "100000", hoy().plusDays(5));
+        w.pagoService.registrarPago(conClave(dto(f1.getId(), "40000", "Pagado", hoy()), "clave-abc-12345"));
+
+        RuntimeException otroMonto = assertThrows(RuntimeException.class, () -> w.pagoService
+                .registrarPago(conClave(dto(f1.getId(), "50000", "Pagado", hoy()), "clave-abc-12345")));
+        assertTrue(otroMonto.getMessage().contains("otros datos"));
+        assertThrows(RuntimeException.class, () -> w.pagoService
+                .registrarPago(conClave(dto(f2.getId(), "40000", "Pagado", hoy()), "clave-abc-12345")));
+        assertEquals(1, w.pagos.size());
+    }
+
+    @Test
+    void elReintentoDevuelveElPagoOriginalAunqueYaNoQuepaPorSaldo() {
+        // Pago completo registrado; el reintento (misma clave) NO debe fallar con "excede el saldo": ya esta registrado.
+        MundoFinanciero w = new MundoFinanciero();
+        Factura f = w.factura(1, "100000", hoy().plusDays(5));
+        PagoResponseDTO r1 = w.pagoService.registrarPago(conClave(dto(f.getId(), "100000", "Pagado", hoy()), "clave-abc-12345"));
+        PagoResponseDTO r2 = w.pagoService.registrarPago(conClave(dto(f.getId(), "100000", "Pagado", hoy()), "clave-abc-12345"));
+        assertEquals(r1.getId(), r2.getId());
+        assertEquals(1, w.pagos.size());
+    }
+
+    @Test
+    void siElPagoOriginalFueAnuladoElReintentoNoLoDaPorBueno() {
+        MundoFinanciero w = new MundoFinanciero();
+        Factura f = w.factura(1, "100000", hoy().plusDays(5));
+        w.pagoService.registrarPago(conClave(dto(f.getId(), "40000", "Pagado", hoy()), "clave-abc-12345"));
+        w.pagos.get(0).setEstado(EstadoPago.Anulado);
+        RuntimeException e = assertThrows(RuntimeException.class, () -> w.pagoService
+                .registrarPago(conClave(dto(f.getId(), "40000", "Pagado", hoy()), "clave-abc-12345")));
+        assertTrue(e.getMessage().contains("anulado"));
+        assertEquals(1, w.pagos.size());
+    }
+
+    @Test
+    void conClaveNuevaSiguenAplicandoLasReglasDeSobrepago() {
+        MundoFinanciero w = new MundoFinanciero();
+        Factura f = w.factura(1, "100000", hoy().plusDays(5));
+        w.pagoService.registrarPago(conClave(dto(f.getId(), "70000", "Pagado", hoy()), "clave-uno-11111"));
+        RuntimeException e = assertThrows(RuntimeException.class, () -> w.pagoService
+                .registrarPago(conClave(dto(f.getId(), "40000", "Pagado", hoy()), "clave-dos-22222")));
+        assertTrue(e.getMessage().contains("excede"));
+        assertEquals(1, w.pagos.size());
+    }
+
+    @Test
+    void laClaveDelClienteSeValidaEnElDto() {
+        var validador = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        assertTrue(validador.validateProperty(conClave(new PagoDTO(), "3f2b8c1e-9d4a-4f6b-8a7c-1e2d3c4b5a69"), "claveIdempotencia").isEmpty());
+        assertTrue(validador.validateProperty(new PagoDTO(), "claveIdempotencia").isEmpty(), "es opcional");
+        assertFalse(validador.validateProperty(conClave(new PagoDTO(), "corta"), "claveIdempotencia").isEmpty());
+        assertFalse(validador.validateProperty(conClave(new PagoDTO(), "con espacios y ' comilla 123"), "claveIdempotencia").isEmpty());
+        assertFalse(validador.validateProperty(conClave(new PagoDTO(), "x".repeat(65)), "claveIdempotencia").isEmpty());
+    }
 }

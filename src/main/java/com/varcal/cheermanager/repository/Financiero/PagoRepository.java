@@ -23,6 +23,9 @@ public interface PagoRepository extends JpaRepository<Pago, Integer> {
 
     List<Pago> findByFacturaId(Integer facturaId);
 
+    /** Pago del club (filtrado por @TenantId) creado con esa clave de idempotencia, si existe (V48). */
+    Optional<Pago> findByClaveIdempotencia(String claveIdempotencia);
+
     // Id de la factura de un pago SIN cargar el pago: permite bloquear la factura antes de leerlo.
     @Query("SELECT p.factura.id FROM Pago p WHERE p.id = :id")
     Optional<Integer> buscarFacturaId(@Param("id") Integer id);
