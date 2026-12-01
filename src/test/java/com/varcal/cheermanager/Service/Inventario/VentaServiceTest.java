@@ -89,6 +89,7 @@ class VentaServiceTest {
             Fakes.inyectar(servicio, "metodoPagoRepository", Fakes.proxy(MetodoPagoRepository.class, metodoRepo));
             Fakes.inyectar(servicio, "tipoPagoRepository", Fakes.proxy(TipoPagoRepository.class, tipoRepo));
             Fakes.inyectar(servicio, "movimientoInventarioService", inventario);
+            Fakes.inyectar(servicio, "cajaService", w.cajaService);
         }
 
         static ProductoVariante variante(int id, String sku, String precio, int stock, boolean controla) {
@@ -102,6 +103,14 @@ class VentaServiceTest {
             v.setPrecioVenta(new BigDecimal(precio));
             v.setStockActual(stock);
             return v;
+        }
+
+        VentaDTO ventaAExterno(String metodo, int... varianteYCantidad) {
+            VentaDTO d = ventaAPersona(null, varianteYCantidad);
+            d.setPersonaId(null);
+            d.setNombreCompradorExterno("Visitante");
+            d.setMetodoPago(metodo);
+            return d;
         }
 
         VentaDTO ventaAPersona(Boolean pagada, int... varianteYCantidad) {
@@ -232,21 +241,106 @@ class VentaServiceTest {
     }
 
     @Test
-    void anularVentaCargadaAFacturaAjenaNoTocaEsaFactura() {
+    void ventaCargadaAUnaFacturaExistenteSeRechazaSinCambiarNada() {
         Tienda t = new Tienda();
-        // El deportista ya tenia una mensualidad pendiente; la venta se carga a esa cuenta.
-        Factura ajena = t.w.factura(1, "90000", com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy().plusDays(3));
-        ajena.setConcepto("MENSUALIDAD");
-        ajena.setDescripcion("Mensualidad noviembre");
+        Factura ajena = t.w.factura(1, "90000", hoy().plusDays(3));
         VentaDTO d = t.ventaAPersona(null, 1, 1);
         d.setFacturaId(ajena.getId());
-        VentaResponseDTO r = t.servicio.registrar(d);
-        assertEquals(1, t.w.facturas.size()); // no creo factura propia
-        assertEquals(0, t.w.pagos.size());
+        RuntimeException e = assertThrows(RuntimeException.class, () -> t.servicio.registrar(d));
+        assertTrue(e.getMessage().contains("factura existente"), e.getMessage());
+        assertNadaCambio(t);
+        assertTrue(Fakes.igual("90000", ajena.getTotal()));
+    }
 
-        t.servicio.anular(r.getId(), "Venta cargada por error");
+    @Test
+    void anularVentaAntiguaCargadaAFacturaAjenaNoTocaEsaFactura() {
+        Tienda t = new Tienda();
+        // Venta guardada antes de F0-3: quedo colgada de una mensualidad.
+        Factura ajena = t.w.factura(1, "90000", hoy().plusDays(3));
+        ajena.setConcepto("MENSUALIDAD");
+        ajena.setDescripcion("Mensualidad noviembre");
+        Venta vieja = new Venta();
+        vieja.setId(50);
+        vieja.setFecha(hoy());
+        vieja.setPersona(t.w.personas.get(1));
+        vieja.setFactura(ajena);
+        vieja.setTotal(new BigDecimal("35000"));
+        t.ventas.add(vieja);
+        t.w.diasCerrados.add(hoy()); // no es una venta a externo: no depende de la caja
+
+        assertTrue(t.servicio.anular(50, "Venta cargada por error").getAnulada());
         assertFalse(Boolean.TRUE.equals(ajena.getAnulada()));
+    }
+
+    @Test
+    void ventaAExternoGuardaElMetodoDelCatalogo() {
+        Tienda t = new Tienda();
+        VentaResponseDTO r = t.servicio.registrar(t.ventaAExterno("transferencia", 1, 1));
+        assertEquals("Transferencia bancaria", r.getMetodoPago());
+        assertEquals("Transferencia bancaria", t.ventas.get(0).getMetodoPago());
+    }
+
+    @Test
+    void ventaAExternoExigeUnMetodoDelCatalogo() {
+        Tienda t = new Tienda();
+        for (String malo : new String[] { null, " ", "Trueque" }) {
+            assertThrows(RuntimeException.class, () -> t.servicio.registrar(t.ventaAExterno(malo, 1, 1)),
+                    String.valueOf(malo));
+        }
+        assertNadaCambio(t);
+    }
+
+    @Test
+    void ventaAExternoNoSePuedeDejarPendiente() {
+        Tienda t = new Tienda();
+        VentaDTO d = t.ventaAExterno("Efectivo", 1, 1);
+        d.setPagada(false);
+        assertThrows(RuntimeException.class, () -> t.servicio.registrar(d));
+        assertNadaCambio(t);
+    }
+
+    @Test
+    void ventaAExternoExigeLaCajaDeHoyAbierta() {
+        Tienda t = new Tienda();
+        t.w.diasCerrados.add(hoy());
+        assertThrows(IllegalStateException.class, () -> t.servicio.registrar(t.ventaAExterno("Efectivo", 1, 1)));
+        assertNadaCambio(t);
+    }
+
+    @Test
+    void anularVentaAExternoExigeAbiertaLaCajaDeLaFechaDeLaVenta() {
+        Tienda t = new Tienda();
+        VentaResponseDTO r = t.servicio.registrar(t.ventaAExterno("Efectivo", 1, 2));
+        t.ventas.get(0).setFecha(hoy().minusDays(3));
+        t.w.diasCerrados.add(hoy().minusDays(3));
+
+        assertThrows(IllegalStateException.class, () -> t.servicio.anular(r.getId(), "Cliente devolvio todo"));
+        assertEquals(8, (int) t.variantes.get(0).getStockActual());
+        assertNotEquals(Boolean.TRUE, t.ventas.get(0).getAnulada());
+
+        t.w.diasCerrados.clear(); // reabierta
+        t.w.diasCerrados.add(hoy()); // la de hoy no importa para esta venta
+        assertTrue(t.servicio.anular(r.getId(), "Cliente devolvio todo").getAnulada());
         assertEquals(10, (int) t.variantes.get(0).getStockActual());
+    }
+
+    @Test
+    void ventaACuentaDeUnMiembroSePuedeAnularAunqueLaCajaEsteCerrada() {
+        Tienda t = new Tienda();
+        VentaResponseDTO r = t.servicio.registrar(t.ventaAPersona(false, 1, 1)); // no entro dinero
+        t.w.diasCerrados.add(hoy());
+        assertTrue(t.servicio.anular(r.getId(), "Se cancela el pedido").getAnulada());
+    }
+
+    private static java.time.LocalDate hoy() {
+        return com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy();
+    }
+
+    private static void assertNadaCambio(Tienda t) {
+        assertEquals(0, t.ventas.size());
+        assertEquals(0, t.inventario.movimientos.size());
+        assertEquals(10, (int) t.variantes.get(0).getStockActual());
+        assertEquals(0, t.w.pagos.size());
     }
 
     @Test
@@ -290,6 +384,8 @@ class VentaServiceTest {
         t.servicio.anular(r.getId(), "Cliente devolvio todo");
         int facturaId = t.w.facturas.get(0).getId();
         assertEquals("bloquear factura " + facturaId, t.w.bitacora.get(0), t.w.bitacora.toString());
+        // y la lectura de los pagos si ocurrio (despues): sin ella la comprobacion de arriba no probaria nada
+        assertTrue(t.w.bitacora.contains("leer pagos de factura " + facturaId), t.w.bitacora.toString());
     }
 
     @Test

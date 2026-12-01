@@ -131,6 +131,12 @@ public class AnalisisService {
                 club, r))
             cob.put((String) o[0], o[1] == null ? BigDecimal.ZERO : new BigDecimal(o[1].toString()));
 
+        // Las ventas a externos no generan pago: su total tambien es cobrado.
+        for (Object[] o : q("SELECT DATE_FORMAT(v.fecha, '%Y-%m'), SUM(v.total) FROM ventas v "
+                + "WHERE v.club_id = :club AND v.anulada = 0 AND v.persona_id IS NULL AND v.factura_id IS NULL "
+                + "AND v.fecha BETWEEN :desde AND :hasta GROUP BY 1", club, r))
+            cob.merge((String) o[0], new BigDecimal(o[1].toString()), BigDecimal::add);
+
         List<MesAnalisis> meses = new ArrayList<>();
         String previo = null;
         long altas = 0, ses = 0, asi = 0, evN = 0, retN = 0, bajas = 0, reingresos = 0;

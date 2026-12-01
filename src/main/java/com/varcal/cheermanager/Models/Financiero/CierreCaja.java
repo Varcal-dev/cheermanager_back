@@ -80,4 +80,8 @@ public class CierreCaja {
 
     @Column(name = "motivo_reapertura", length = 300)
     private String motivoReapertura;
+
+    /** false en los cierres hechos antes de V49: sus cifras no suman las ventas a compradores externos. */
+    @Column(name = "incluye_ventas_externas", nullable = false)
+    private boolean incluyeVentasExternas;
 }

@@ -24,10 +24,13 @@ public class VentaDTO {
 
     @Size(max = 30, message = "El metodo de pago admite maximo 30 caracteres")
     private String metodoPago;
-    private Integer facturaId; // opcional, solo si se carga a la cuenta del deportista
+    // Ya no se admite: VentaService rechaza la venta si viene (cargarla a una factura existente no la cobraba).
+    // Se conserva el campo para poder responder con un mensaje claro.
+    private Integer facturaId;
 
-    // Solo aplica a compradores del club sin facturaId. null o true = pagada al momento (se crea el pago
-    // "Pagado" sobre la factura de tienda); false = se deja a cuenta (factura pendiente, vence a 10 dias).
+    // Compradores del club: null o true = pagada al momento (se crea el pago "Pagado" sobre la factura de tienda);
+    // false = se deja a cuenta (factura pendiente, vence a 10 dias). Compradores externos: se cobran al momento
+    // (false se rechaza).
     private Boolean pagada;
 
     @NotEmpty(message = "La venta debe tener al menos un item")
