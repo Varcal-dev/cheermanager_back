@@ -46,6 +46,16 @@ class AislamientoEntreClubesTest {
     @Autowired com.varcal.cheermanager.repository.Personas.EstadoPersonaRepository estadoPersonaRepository;
     @Autowired com.varcal.cheermanager.repository.Personas.DeportistaRepository deportistaRepository;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Autowired com.varcal.cheermanager.repository.Personas.GeneroRepository generoRepository;
+
+    /** Genero es un catalogo global: el alta de un deportista exige uno que exista. */
+    private int generoParaPruebas() {
+        return generoRepository.findAll().stream().findFirst().orElseGet(() -> {
+            com.varcal.cheermanager.Models.Personas.Genero g = new com.varcal.cheermanager.Models.Personas.Genero();
+            g.setGenero("Femenino");
+            return generoRepository.save(g);
+        }).getId();
+    }
 
     @BeforeEach
     void permisosBase() {
@@ -53,7 +63,8 @@ class AislamientoEntreClubesTest {
         for (String n : List.of("ver_nivel", "crear_nivel", "modificar_nivel", "eliminar_nivel", "asignar_permiso",
                 "ver_roles", "gestionar_roles", "crear_deportista", "ver_deportista",
                 "ver_acudientes", "gestionar_acudientes", "ver_temporadas", "gestionar_temporadas",
-                "ver_consentimientos", "gestionar_consentimientos", "ver_onboarding", "restablecer_clave_usuario")) {
+                "ver_consentimientos", "gestionar_consentimientos", "ver_onboarding", "restablecer_clave_usuario",
+                "ver_descuento", "gestionar_descuento", "ver_convenio", "gestionar_convenio")) {
             boolean existe = permisoRepository.findAll().stream().anyMatch(p -> n.equals(p.getNombre()));
             if (!existe) {
                 Permiso p = new Permiso();
@@ -156,11 +167,25 @@ class AislamientoEntreClubesTest {
                 .andExpect(status().is2xxSuccessful());
 
         // Roles: cada club solo ve los suyos (JPQL del conteo filtrado)
-        mvc.perform(get("/api/usuario/rol/listar-con-usuarios").header("Authorization", "Bearer " + tokenA))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3)); // ADMIN, Entrenador, Deportista
+        // Un club nuevo recibe los roles de plantilla: ADMIN, Entrenador, Deportista, Acudiente y los adicionales.
+        // Si el filtro por club fallara, A veria tambien los de B: el conteo se duplicaria y los ids se mezclarian.
+        int rolesDePlantilla = 4 + com.varcal.cheermanager.Service.Clubes.RolesPlantilla.ROLES_ADICIONALES.size();
+        java.util.Set<Integer> rolesA = idsDeRoles(tokenA);
+        java.util.Set<Integer> rolesB = idsDeRoles(tokenB);
+        assertEquals(rolesDePlantilla, rolesA.size(), "A solo debe ver sus propios roles");
+        assertEquals(rolesDePlantilla, rolesB.size(), "B solo debe ver sus propios roles");
+        assertTrue(java.util.Collections.disjoint(rolesA, rolesB), "ningun rol puede ser visible para los dos clubes");
 
         // Un admin de club NO es superadmin
         mvc.perform(get("/api/clubes").header("Authorization", "Bearer " + tokenA)).andExpect(status().isForbidden());
+    }
+
+    private java.util.Set<Integer> idsDeRoles(String token) throws Exception {
+        String cuerpo = mvc.perform(get("/api/usuario/rol/listar-con-usuarios").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        java.util.Set<Integer> ids = new java.util.HashSet<>();
+        json.readTree(cuerpo).forEach(r -> ids.add(r.get("id").asInt()));
+        return ids;
     }
 
     /** Una clave puesta por otra persona obliga a cambiarla: hasta entonces la API solo deja hacer eso. */
@@ -252,12 +277,16 @@ class AislamientoEntreClubesTest {
                 .andExpect(status().is2xxSuccessful()).andReturn().getResponse().getContentAsString()).get("id").asInt();
 
         String cuerpo = "{\"nombre\":\"Ana\",\"apellidos\":\"Prueba\",\"numeroDocumento\":\"DOC" + sfx
-                + "\",\"estadoId\":" + estado.getId() + ",\"nivelActualId\":" + nivelD + "}";
+                + "\",\"tipoDocumento\":\"CC\",\"generoId\":" + generoParaPruebas()
+                + ",\"estadoId\":" + estado.getId() + ",\"nivelActualId\":" + nivelD + "}";
 
         // E intenta usar el nivel de D: rechazado y NO se guarda nada
         MvcResult rechazado = mvc.perform(post("/api/deportistas").header("Authorization", "Bearer " + tokenE)
                 .contentType(MediaType.APPLICATION_JSON).content(cuerpo)).andReturn();
         assertEquals(400, rechazado.getResponse().getStatus(), "debe rechazar un nivel de otro club");
+        // el motivo debe ser el nivel ajeno (no un cuerpo invalido ni un error interno)
+        assertTrue(rechazado.getResponse().getContentAsString().contains("Nivel no encontrado"),
+                "el rechazo debe ser por el nivel de otro club: " + rechazado.getResponse().getContentAsString());
         // y no quedo nada a medias: el listado del club E no contiene a esa persona
         // (si el endpoint de listado exigiera otro permiso, el test lo mostraria como 403)
         MvcResult listado = mvc.perform(get("/api/deportistas").header("Authorization", "Bearer " + tokenE)).andReturn();
@@ -295,12 +324,15 @@ class AislamientoEntreClubesTest {
                 .andExpect(status().is2xxSuccessful()).andReturn().getResponse().getContentAsString()).get("id").asInt();
 
         String cuerpo = "{\"nombre\":\"Luis\",\"apellidos\":\"Prueba\",\"numeroDocumento\":\"CNV" + sfx
-                + "\",\"estadoId\":" + estado.getId() + ",\"convenioId\":" + convenioZ + "}";
+                + "\",\"tipoDocumento\":\"CC\",\"generoId\":" + generoParaPruebas()
+                + ",\"estadoId\":" + estado.getId() + ",\"convenioId\":" + convenioZ + "}";
 
         // H intenta usar el convenio de Z: rechazado y NO se guarda nada
         MvcResult rechazado = mvc.perform(post("/api/deportistas").header("Authorization", "Bearer " + tokenH)
                 .contentType(MediaType.APPLICATION_JSON).content(cuerpo)).andReturn();
         assertEquals(400, rechazado.getResponse().getStatus(), "debe rechazar un convenio de otro club");
+        assertTrue(rechazado.getResponse().getContentAsString().contains("Convenio no encontrado"),
+                "el rechazo debe ser por el convenio de otro club: " + rechazado.getResponse().getContentAsString());
         MvcResult listado = mvc.perform(get("/api/deportistas").header("Authorization", "Bearer " + tokenH)).andReturn();
         assertFalse(listado.getResponse().getContentAsString().contains("CNV" + sfx),
                 "no debe haber quedado ningun deportista a medias");

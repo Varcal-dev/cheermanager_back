@@ -34,26 +34,26 @@ public class ReferenciasClub {
 
     public void exigirNivel(Integer id) {
         if (id != null && nivelRepository.findById(id).isEmpty()) {
-            throw new RuntimeException("Nivel no encontrado con ID: " + id);
+            throw new ReferenciaInvalidaException("Nivel no encontrado con ID: " + id);
         }
     }
 
     public void exigirConvenio(Integer id) {
         if (id != null && convenioRepository.findById(id).isEmpty()) {
-            throw new RuntimeException("Convenio no encontrado con ID: " + id);
+            throw new ReferenciaInvalidaException("Convenio no encontrado con ID: " + id);
         }
     }
 
     public void exigirPlanPago(Integer id) {
         if (id != null && planPagoRepository.findById(id).isEmpty()) {
-            throw new RuntimeException("Plan de pago no encontrado con ID: " + id);
+            throw new ReferenciaInvalidaException("Plan de pago no encontrado con ID: " + id);
         }
     }
 
     /** Genero es catalogo global (no pertenece a un club), solo se comprueba que exista. */
     public void exigirGenero(Integer id) {
         if (id != null && generoRepository.findById(id).isEmpty()) {
-            throw new RuntimeException("Genero no encontrado con ID: " + id);
+            throw new ReferenciaInvalidaException("Genero no encontrado con ID: " + id);
         }
     }
 }
