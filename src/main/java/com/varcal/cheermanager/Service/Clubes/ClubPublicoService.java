@@ -60,7 +60,7 @@ public class ClubPublicoService {
 
     private static boolean visible(Club c) {
         return c != null && Boolean.TRUE.equals(c.getActivo()) && !Integer.valueOf(Club.PLATAFORMA_ID).equals(c.getId())
-                // Opt-in: solo aparecen los clubes cuyo administrador lo aprobo (V49).
+                // Opt-in: solo aparecen los clubes cuyo administrador lo aprobo (V50).
                 && Boolean.TRUE.equals(c.getVisibleEnUnete())
                 && c.getEstadoSuscripcion() != EstadoSuscripcion.CANCELADA;
     }

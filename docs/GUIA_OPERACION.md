@@ -138,3 +138,20 @@ HAVING COUNT(*) > 1;
 
 Si devuelve **0 filas**, despliega con tranquilidad. Si devuelve filas: revisa cada caso (¿cuál tiene pagos?), **anula la sobrante desde la app con su motivo** (no se borran facturas). OJO: una factura anulada sigue ocupando su periodo, así que el índice igual fallaría. Para cada caso hay que dejar **una sola** fila con ese `(inscripción, periodo)`; el arreglo de datos (p. ej. vaciar el `periodo` de la sobrante anulada y sin pagos) se hace a mano y con respaldo previo: escríbeme el caso y preparo el script. Haz un respaldo antes (sección 3).
 
+
+## 10. Si una base aplicó la migración de «Únete» como V49
+
+Durante un tiempo hubo **dos** migraciones `V49` y el API no arrancaba. La de «Únete» pasó a ser `V50__club_visible_en_unete.sql`; `V49` es `V49__cierres_ventas_externas.sql`. Antes de arrancar la versión corregida, en **cada** base (local y producción):
+
+```sql
+SELECT installed_rank, version, script, success FROM flyway_schema_history WHERE version = '49';
+```
+
+- **0 filas** o `script = V49__cierres_ventas_externas.sql`: no hay que hacer nada.
+- `script = V49__club_visible_en_unete.sql`: haz un respaldo (sección 3), borra **solo esa fila** del historial y arranca el API. Flyway aplicará la V49 y la V50; las dos son re-ejecutables, así que la columna que ya existe no se toca.
+
+```sql
+DELETE FROM flyway_schema_history WHERE version = '49' AND script = 'V49__club_visible_en_unete.sql';
+```
+
+Cada número de versión se usa una sola vez: `VersionesDeMigracionTest` hace fallar la integración continua si dos archivos repiten número. Antes de crear una migración, actualiza tu rama y toma el siguiente número libre.

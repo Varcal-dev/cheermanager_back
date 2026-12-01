@@ -68,7 +68,7 @@ public class Club {
     @Column(name = "exigir_consentimiento_salud", nullable = false)
     private Boolean exigirConsentimientoSalud = false;
 
-    /** El club aprobo aparecer en la pagina publica "Unete" (opt-in): por defecto NO aparece (V49). */
+    /** El club aprobo aparecer en la pagina publica "Unete" (opt-in): por defecto NO aparece (V50). */
     @Column(name = "visible_en_unete", nullable = false)
     private Boolean visibleEnUnete = false;
 }
