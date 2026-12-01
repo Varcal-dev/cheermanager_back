@@ -94,6 +94,8 @@ public class SecurityConfig {
                         // Pre-registro de la landing (sin sesion). La defensa esta en PreRegistroService.
                         .requestMatchers(HttpMethod.POST, "/api/public/preregistro", "/api/public/clubes/*/interesados")
                         .permitAll()
+                        // Directorio publico "Unete": solo lectura, y solo muestra los clubes que aprobaron aparecer.
+                        .requestMatchers(HttpMethod.GET, "/api/public/clubes", "/api/public/clubes/*").permitAll()
                         // Webhook de Wompi (sin sesion): WompiService valida el checksum del evento.
                         .requestMatchers(HttpMethod.POST, "/api/wompi/eventos").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()

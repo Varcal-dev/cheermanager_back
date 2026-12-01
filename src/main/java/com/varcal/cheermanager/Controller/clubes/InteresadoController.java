@@ -2,11 +2,14 @@ package com.varcal.cheermanager.Controller.Clubes;
 
 import java.util.Map;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import com.varcal.cheermanager.config.ErrorPublico;
 import com.varcal.cheermanager.Service.Clubes.InteresadoService;
+import com.varcal.cheermanager.Service.Clubes.ClubPublicoService;
 import com.varcal.cheermanager.Utils.RequiresPermission;
 import com.varcal.cheermanager.Utils.SinPermisoEspecifico;
 
@@ -17,9 +20,11 @@ import jakarta.servlet.http.HttpServletRequest;
 public class InteresadoController {
 
     private final InteresadoService service;
+    private final ClubPublicoService publico;
 
-    public InteresadoController(InteresadoService service) {
+    public InteresadoController(InteresadoService service, ClubPublicoService publico) {
         this.service = service;
+        this.publico = publico;
     }
 
     @PostMapping("/api/public/clubes/{slug}/interesados")
@@ -40,6 +45,23 @@ public class InteresadoController {
     @RequiresPermission("ver_interesados")
     public InteresadoService.Resumen listar() {
         return service.listar();
+    }
+
+    /** Si el club aprobo aparecer en la pagina publica "Unete". */
+    @GetMapping("/api/interesados/visibilidad")
+    @RequiresPermission("ver_interesados")
+    public Map<String, Boolean> visibilidad() {
+        return Map.of("visible", publico.estaVisible());
+    }
+
+    public record VisibilidadDTO(@NotNull(message = "Indica si el club aparece en Unete") Boolean visible) {
+    }
+
+    /** Body: { "visible": true }. El club decide; por defecto no aparece. */
+    @PutMapping("/api/interesados/visibilidad")
+    @RequiresPermission("gestionar_interesados")
+    public Map<String, Boolean> configurarVisibilidad(@Valid @RequestBody VisibilidadDTO body) {
+        return Map.of("visible", publico.configurarVisibilidad(body.visible()));
     }
 
     /** Body: { "estado": "PRUEBA_AGENDADA", "grupoId": 3, "fechaPrueba": "2026-11-20", "notas": "..." } (todo opcional). */

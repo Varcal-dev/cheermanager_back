@@ -7,11 +7,14 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.varcal.cheermanager.Utils.SinPermisoEspecifico;
+
 import com.varcal.cheermanager.Service.Clubes.ClubPublicoService;
 
 /** Pagina publica "Unete": directorio de clubes y ficha de cada uno (sin sesion; solo lectura). */
 @RestController
 @RequestMapping("/api/public/clubes")
+@SinPermisoEspecifico("directorio publico de solo lectura (abierto en SecurityConfig); solo muestra los clubes que aprobaron aparecer en Unete")
 public class ClubPublicoController {
 
     @Autowired

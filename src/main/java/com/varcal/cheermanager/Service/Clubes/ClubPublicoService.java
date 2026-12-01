@@ -12,6 +12,7 @@ import java.util.TreeMap;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.varcal.cheermanager.Models.Clubes.Club;
 import com.varcal.cheermanager.Models.Clubes.EstadoSuscripcion;
@@ -59,7 +60,24 @@ public class ClubPublicoService {
 
     private static boolean visible(Club c) {
         return c != null && Boolean.TRUE.equals(c.getActivo()) && !Integer.valueOf(Club.PLATAFORMA_ID).equals(c.getId())
+                // Opt-in: solo aparecen los clubes cuyo administrador lo aprobo (V49).
+                && Boolean.TRUE.equals(c.getVisibleEnUnete())
                 && c.getEstadoSuscripcion() != EstadoSuscripcion.CANCELADA;
+    }
+
+    /** Si el club actual aprobo aparecer en "Unete". */
+    public boolean estaVisible() {
+        return clubes.findById(TenantContext.require()).map(c -> Boolean.TRUE.equals(c.getVisibleEnUnete())).orElse(false);
+    }
+
+    /** El club actual aprueba (o retira) su aparicion en "Unete". Retirarlo surte efecto de inmediato. */
+    @Transactional
+    public boolean configurarVisibilidad(boolean visible) {
+        Club c = clubes.findById(TenantContext.require())
+                .orElseThrow(() -> new IllegalArgumentException("Club no encontrado"));
+        c.setVisibleEnUnete(visible);
+        clubes.save(c);
+        return visible;
     }
 
     public List<ResumenClub> directorio() {

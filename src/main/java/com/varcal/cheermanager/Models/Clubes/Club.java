@@ -67,4 +67,8 @@ public class Club {
     /** L5: con true, guardar datos de salud exige consentimiento vigente. Solo se activa sin pendientes. */
     @Column(name = "exigir_consentimiento_salud", nullable = false)
     private Boolean exigirConsentimientoSalud = false;
+
+    /** El club aprobo aparecer en la pagina publica "Unete" (opt-in): por defecto NO aparece (V49). */
+    @Column(name = "visible_en_unete", nullable = false)
+    private Boolean visibleEnUnete = false;
 }
