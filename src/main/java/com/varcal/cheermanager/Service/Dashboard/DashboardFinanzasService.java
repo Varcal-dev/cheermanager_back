@@ -45,7 +45,7 @@ public class DashboardFinanzasService {
         List<Factura> facturas = facturaRepository.findByAnuladaFalse();
 
         calcularCarteraYFacturadoDelMes(dto, facturas, inicioMes, finMes);
-        dto.setMorosidadPorPlan(calcularMorosidadPorPlan(facturas));
+        dto.setMorosidadPorPlan(calcularMorosidadPorPlan(facturas, hoy));
 
         BigDecimal ventasTienda = ventaRepository.findByFechaBetweenAndAnuladaFalseOrderByFechaDesc(inicioMes, finMes).stream()
                 .map(v -> v.getTotal())
@@ -97,8 +97,13 @@ public class DashboardFinanzasService {
         dto.setIngresoConDescuentoMesActual(facturadoConDescuentoMes);
     }
 
-    private List<MorosidadPorPlanDTO> calcularMorosidadPorPlan(List<Factura> facturas) {
-        Map<String, long[]> conteoPorPlan = new HashMap<>(); // [totalFacturas, conSaldoPendiente]
+    /**
+     * Por plan: cuantas facturas vigentes hay, cuantas ya vencieron y cuantas de esas siguen con saldo (en mora).
+     * Vencida = vencimiento anterior a hoy (la que vence hoy todavia no lo esta, y una sin vencimiento no vence), la
+     * misma regla de FacturaService y ReportesService: la suma de "en mora" de todos los planes coincide con ellos.
+     */
+    private List<MorosidadPorPlanDTO> calcularMorosidadPorPlan(List<Factura> facturas, LocalDate hoy) {
+        Map<String, long[]> conteoPorPlan = new HashMap<>(); // [total, vencidas, enMora]
 
         Map<Integer, BigDecimal> pagadoPorFactura = pagoRepository.pagadoPorFacturas(
                 facturas.stream().map(Factura::getId).toList());
@@ -108,32 +113,36 @@ public class DashboardFinanzasService {
                     : "Sin plan asociado";
 
             BigDecimal pagado = pagadoPorFactura.getOrDefault(f.getId(), BigDecimal.ZERO);
-            boolean tieneSaldo = f.getTotal().subtract(pagado).signum() > 0;
+            boolean vencida = f.getFechaVencimiento() != null && f.getFechaVencimiento().isBefore(hoy);
+            boolean enMora = vencida && f.getTotal().subtract(pagado).signum() > 0;
 
-            long[] contadores = conteoPorPlan.computeIfAbsent(nombrePlan, k -> new long[2]);
+            long[] contadores = conteoPorPlan.computeIfAbsent(nombrePlan, k -> new long[3]);
             contadores[0]++;
-            if (tieneSaldo) {
+            if (vencida) {
                 contadores[1]++;
+            }
+            if (enMora) {
+                contadores[2]++;
             }
         }
 
         List<MorosidadPorPlanDTO> resultado = new ArrayList<>();
         for (Map.Entry<String, long[]> entry : conteoPorPlan.entrySet()) {
+            long[] c = entry.getValue();
             MorosidadPorPlanDTO item = new MorosidadPorPlanDTO();
             item.setNombrePlan(entry.getKey());
-            item.setTotalFacturas(entry.getValue()[0]);
-            item.setFacturasConSaldoPendiente(entry.getValue()[1]);
-            item.setPorcentajeMorosidad(entry.getValue()[0] > 0
-                    ? redondear(entry.getValue()[1] * 100.0 / entry.getValue()[0])
-                    : null);
+            item.setTotalFacturas(c[0]);
+            item.setFacturasVencidas(c[1]);
+            item.setFacturasEnMora(c[2]);
+            item.setPorcentajeSobreTotal(porcentaje(c[2], c[0]));
+            item.setPorcentajeSobreVencidas(porcentaje(c[2], c[1]));
             resultado.add(item);
         }
         return resultado;
     }
 
     // Recaudo mes a mes de los últimos 6 meses completos (incluyendo el
-    // actual) — sirve para ver la tendencia sin necesitar una fecha de
-    // vencimiento de factura, que no existe en el modelo actual.
+    // actual).
     private List<TendenciaMensualDTO> calcularTendencia() {
         List<TendenciaMensualDTO> tendencia = new ArrayList<>();
         LocalDate hoy = com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy();
@@ -155,6 +164,11 @@ public class DashboardFinanzasService {
     private BigDecimal recaudado(LocalDate desde, LocalDate hasta) {
         return pagoRepository.sumarMontoPagadoEnRango(desde, hasta)
                 .add(ventaRepository.sumarExternasEnRango(desde, hasta));
+    }
+
+    /** Con dos decimales; null si no hay sobre que calcularlo. */
+    private Double porcentaje(long parte, long de) {
+        return de > 0 ? redondear(parte * 100.0 / de) : null;
     }
 
     private double redondear(double valor) {
