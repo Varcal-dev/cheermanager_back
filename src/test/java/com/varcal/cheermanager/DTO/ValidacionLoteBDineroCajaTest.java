@@ -107,10 +107,21 @@ class ValidacionLoteBDineroCajaTest {
         v.setItems(List.of(i));
         assertEquals(Set.of("items[0].cantidad"), campos(v));
         i.setCantidad(2);
-        v.setNombreCompradorExterno(x(151));
-        v.setContactoCompradorExterno(x(151));
         v.setMetodoPago(x(31));
-        assertEquals(Set.of("nombreCompradorExterno", "contactoCompradorExterno", "metodoPago"), campos(v));
+        assertEquals(Set.of("metodoPago"), campos(v));
+        v.setMetodoPago("Efectivo");
+        VentaDTO.CompradorExterno c = new VentaDTO.CompradorExterno();
+        v.setCompradorExterno(c);
+        assertEquals(Set.of("compradorExterno.nombres", "compradorExterno.apellidos",
+                "compradorExterno.tipoDocumento", "compradorExterno.numeroDocumento"), campos(v));
+        c.setNombres(x(101));
+        c.setApellidos(x(101));
+        c.setTipoDocumento(x(21));
+        c.setNumeroDocumento(x(31));
+        c.setContacto(x(151));
+        assertEquals(Set.of("compradorExterno.nombres", "compradorExterno.apellidos",
+                "compradorExterno.tipoDocumento", "compradorExterno.numeroDocumento", "compradorExterno.contacto"),
+                campos(v));
     }
 
     @Test
@@ -166,7 +177,8 @@ class ValidacionLoteBDineroCajaTest {
                 "{\"facturaId\":1,\"tipoPagoId\":2,\"metodoPagoId\":3,\"fecha\":\"2026-11-27\",\"estado\":\"Pagado\",\"monto\":50000}"))
                 .andExpect(status().isOk());
         mvc.perform(post("/t/ventas").contentType(MediaType.APPLICATION_JSON).content(
-                "{\"personaId\":null,\"nombreCompradorExterno\":\"Ana\",\"contactoCompradorExterno\":\"300\",\"metodoPago\":\"efectivo\","
+                "{\"personaId\":null,\"compradorExterno\":{\"nombres\":\"Ana\",\"apellidos\":\"Gil\","
+                        + "\"tipoDocumento\":\"CC\",\"numeroDocumento\":\"1117\",\"contacto\":\"300\"},\"metodoPago\":\"efectivo\","
                         + "\"pagada\":null,\"items\":[{\"productoVarianteId\":4,\"cantidad\":2}]}"))
                 .andExpect(status().isOk());
     }

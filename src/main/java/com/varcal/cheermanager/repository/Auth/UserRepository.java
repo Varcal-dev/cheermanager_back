@@ -38,6 +38,15 @@ public interface UserRepository extends JpaRepository<Usuario, Long> {
     int reactivarPorId(@Param("id") Long id, @Param("clubId") Integer clubId);
 
     /**
+     * Usuarios de una persona en un club, ACTIVOS O NO. Nativo porque @SQLRestriction oculta los desactivados; el
+     * club se filtra a mano.
+     */
+    @org.springframework.data.jpa.repository.Query(
+            value = "SELECT COUNT(*) FROM usuarios WHERE persona_id = :personaId AND club_id = :clubId",
+            nativeQuery = true)
+    long contarPorPersona(@Param("personaId") Integer personaId, @Param("clubId") Integer clubId);
+
+    /**
      * Reactiva el usuario desactivado de una persona. Es SQL nativo a proposito: Usuario lleva
      * @SQLRestriction("activo = true"), asi que JPA no "ve" los usuarios desactivados. Al ser nativo
      * tampoco aplica el filtro de tenant de Hibernate, por eso el club se pasa y se filtra a mano.

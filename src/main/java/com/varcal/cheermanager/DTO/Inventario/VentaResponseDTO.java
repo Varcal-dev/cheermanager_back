@@ -14,8 +14,10 @@ public class VentaResponseDTO {
     private String metodoPago;
     private Integer personaId;
     private String nombreComprador; // nombre de la Persona, o el externo si aplica
+    private Boolean compradorExterno; // la venta se hizo a alguien que no era del club
+    private String documentoComprador; // solo externos con ficha, ej. "CC 1117500"
     private Integer facturaId;
-    private String numeroFactura; // ej. "FAC-VTA-2026-0001" — null si la venta no generó factura (comprador externo)
+    private String numeroFactura; // ej. "FAC-VTA-2026-0001" — null solo en ventas antiguas a externos
     private List<DetalleVentaResponseDTO> detalles;
     private Boolean anulada;
     private String motivoAnulacion;

@@ -40,6 +40,7 @@ import com.varcal.cheermanager.Service.Importacion.ImportacionDeportistasService
 import com.varcal.cheermanager.Service.Importacion.ImportacionDeportistasService.Resultado;
 import com.varcal.cheermanager.Service.Persona.AcudienteService;
 import com.varcal.cheermanager.Service.Persona.PersonaService;
+import com.varcal.cheermanager.Service.Persona.VinculosPersonaService;
 import com.varcal.cheermanager.repository.Financiero.ConvenioRepository;
 import com.varcal.cheermanager.repository.Org_dep.NivelRepository;
 import com.varcal.cheermanager.repository.Personas.AcudienteRepository;
@@ -80,6 +81,10 @@ class ImportacionDeportistasServiceTest {
     /** Estado de la simulacion que cada prueba puede ajustar. */
     Integer cupo = null;
     final Set<String> documentosExistentes = new HashSet<>();
+    /** Ids de persona (la ficha existente es la 9) que ya son deportistas. Si no esta, es una ficha sin vinculo. */
+    final Set<Integer> personasDelClub = new HashSet<>();
+    com.varcal.cheermanager.repository.Personas.DeportistaRepository deportistaRepository;
+    VinculosPersonaService vinculos;
     final Set<String> acudientesExistentes = new HashSet<>();
     final Set<String> documentosQueFallanAlGuardar = new HashSet<>();
     final List<DeportistaDTO> registrados = new ArrayList<>();
@@ -124,8 +129,16 @@ class ImportacionDeportistasServiceTest {
         when(convenioRepository.findAll()).thenReturn(List.of(convenio));
 
         when(suscripcionService.cupoDisponible()).thenAnswer(i -> cupo);
+        Persona existente = new Persona();
+        existente.setId(9);
         when(personaRepository.findByNumeroDocumento(any())).thenAnswer(
-                i -> documentosExistentes.contains(i.getArgument(0)) ? Optional.of(new Persona()) : Optional.empty());
+                i -> documentosExistentes.contains(i.getArgument(0)) ? Optional.of(existente) : Optional.empty());
+        deportistaRepository = mock(com.varcal.cheermanager.repository.Personas.DeportistaRepository.class);
+        when(deportistaRepository.findByPersonaId(any())).thenAnswer(
+                i -> personasDelClub.contains(i.getArgument(0)) ? Optional.of(new Deportista()) : Optional.empty());
+        var entrenadores = mock(com.varcal.cheermanager.repository.Personas.EntrenadorRepository.class);
+        var usuarios = mock(com.varcal.cheermanager.repository.Auth.UserRepository.class);
+        vinculos = new VinculosPersonaService(personaRepository, deportistaRepository, entrenadores, usuarios);
         when(acudienteRepository.findByNumeroDocumento(any())).thenAnswer(i -> {
             if (!acudientesExistentes.contains(i.getArgument(0))) {
                 return Optional.empty();
@@ -151,7 +164,7 @@ class ImportacionDeportistasServiceTest {
         });
 
         servicio = new ImportacionDeportistasService(personaService, acudienteService, suscripcionService,
-                personaRepository, acudienteRepository, generoRepository, estadoRepository, nivelRepository,
+                vinculos, acudienteRepository, generoRepository, estadoRepository, nivelRepository,
                 convenioRepository);
     }
 
@@ -272,12 +285,23 @@ class ImportacionDeportistasServiceTest {
     @Test
     void documento_ya_registrado_en_el_sistema_se_rechaza() {
         documentosExistentes.add("111");
+        personasDelClub.add(9);
         Resultado r = servicio.importar(csv(CAB, "Ana;Perez;111;" + ADULTO, "Luis;Gomez;222;" + ADULTO));
 
         assertEquals("ERROR", fila(r, 2).estado());
         assertTrue(algunoContiene(fila(r, 2).errores(), "ya esta registrado en el sistema"));
         assertEquals(1, r.importadas());
         assertEquals(List.of("222"), registrados.stream().map(DeportistaDTO::getNumeroDocumento).toList());
+    }
+
+    @Test
+    void documento_de_una_ficha_sin_vinculo_se_acepta_con_aviso() {
+        documentosExistentes.add("111"); // la ficha 9 no es del club: por ejemplo, un comprador de la tienda
+        Resultado r = servicio.importar(csv(CAB, "Ana;Perez;111;" + ADULTO));
+
+        assertEquals("IMPORTADA", fila(r, 2).estado());
+        assertTrue(algunoContiene(fila(r, 2).avisos(), "ficha sin inscripcion"));
+        assertEquals(1, r.importadas());
     }
 
     @Test

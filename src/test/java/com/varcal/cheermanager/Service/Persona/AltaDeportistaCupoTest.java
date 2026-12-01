@@ -124,6 +124,8 @@ class AltaDeportistaCupoTest {
         when(usuarios.save(any(Usuario.class))).thenAnswer(i -> i.getArgument(0));
 
         servicio = new PersonaService();
+        Fakes.inyectar(servicio, "vinculos", new VinculosPersonaService(personas, deportistas,
+                mock(com.varcal.cheermanager.repository.Personas.EntrenadorRepository.class), usuarios));
         Fakes.inyectar(servicio, "suscripcionService", suscripcion);
         Fakes.inyectar(servicio, "personaRepository", personas);
         Fakes.inyectar(servicio, "deportistaRepository", deportistas);
@@ -215,14 +217,49 @@ class AltaDeportistaCupoTest {
 
     @Test
     void un_documento_ya_registrado_se_rechaza_despues_del_cupo_y_sin_guardar() {
-        when(personas.findByNumeroDocumento("111")).thenReturn(Optional.of(new Persona()));
+        Persona existente = new Persona();
+        existente.setId(62);
+        when(personas.findByNumeroDocumento("111")).thenReturn(Optional.of(existente));
+        when(deportistas.findByPersonaId(62)).thenReturn(Optional.of(new Deportista()));
 
         RuntimeException e = assertThrows(RuntimeException.class, () -> servicio.registrarDeportista(dto("111", 1)));
 
         assertTrue(e.getMessage().contains("ya está registrado"));
         verify(suscripcion).exigirCupoDeportista();
         verify(personas, never()).save(any());
-        verifyNoInteractions(deportistas, usuarios);
+        verify(deportistas, never()).save(any());
+        verifyNoInteractions(usuarios);
+    }
+
+    @Test
+    void un_documento_con_ficha_sin_vinculo_se_reutiliza_y_se_actualiza() {
+        Persona suelta = new Persona();
+        suelta.setId(60);
+        suelta.setNombre("Compra");
+        suelta.setApellidos("Tienda");
+        suelta.setNumeroDocumento("111");
+        when(personas.findByNumeroDocumento("111")).thenReturn(Optional.of(suelta));
+        when(deportistas.findByPersonaId(60)).thenReturn(Optional.empty());
+
+        Deportista creado = servicio.registrarDeportista(dto("111", 1));
+
+        assertEquals(60, creado.getPersona().getId(), "misma ficha, no una nueva");
+        assertEquals("Ana", suelta.getNombre());
+        assertEquals("Perez", suelta.getApellidos());
+        verify(deportistas).save(any(Deportista.class));
+    }
+
+    @Test
+    void un_documento_de_alguien_del_club_sigue_rechazado() {
+        Persona delClub = new Persona();
+        delClub.setId(61);
+        when(personas.findByNumeroDocumento("111")).thenReturn(Optional.of(delClub));
+        when(deportistas.findByPersonaId(61)).thenReturn(Optional.of(new Deportista()));
+
+        RuntimeException e = assertThrows(RuntimeException.class, () -> servicio.registrarDeportista(dto("111", 1)));
+
+        assertTrue(e.getMessage().contains("ya está registrado"));
+        verify(personas, never()).save(any());
     }
 
     @Test

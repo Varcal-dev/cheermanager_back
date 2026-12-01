@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.varcal.cheermanager.DTO.Inventario.CompradorEncontradoDTO;
 import com.varcal.cheermanager.DTO.Inventario.MovimientoInventarioDTO;
 import com.varcal.cheermanager.DTO.Inventario.VentaDTO;
 import com.varcal.cheermanager.DTO.Inventario.VentaResponseDTO;
@@ -27,6 +28,7 @@ import com.varcal.cheermanager.Service.Caja.CajaService;
 import com.varcal.cheermanager.Service.Caja.VentasExternas;
 import com.varcal.cheermanager.Service.Financiero.FacturaService;
 import com.varcal.cheermanager.Service.Financiero.PagoService;
+import com.varcal.cheermanager.Service.Persona.VinculosPersonaService;
 import com.varcal.cheermanager.repository.Financiero.FacturaRepository;
 import com.varcal.cheermanager.repository.Financiero.MetodoPagoRepository;
 import com.varcal.cheermanager.repository.Financiero.TipoPagoRepository;
@@ -70,6 +72,9 @@ public class VentaService {
     @Autowired
     private CajaService cajaService;
 
+    @Autowired
+    private VinculosPersonaService vinculos;
+
     // Se marca @Transactional porque una venta toca varias tablas (Venta,
     // N DetalleVenta, N MovimientoInventario, N ProductoVariante.stockActual)
     // — si falla a mitad de camino (ej. un ítem sin stock), nada debe quedar
@@ -82,8 +87,8 @@ public class VentaService {
         // cobrar. Cada venta a un miembro del club genera su propia factura.
         if (dto.getFacturaId() != null) {
             throw new RuntimeException("Una venta no se puede cargar a una factura existente: el total de la factura"
-                    + " no cambia y la venta nunca se cobraría. Registra la venta sin factura: si el comprador es del"
-                    + " club se genera una factura propia, que puede quedar pendiente de pago");
+                    + " no cambia y la venta nunca se cobraría. Registra la venta sin factura: cada venta genera su"
+                    + " propia factura, que en las ventas al club puede quedar pendiente de pago");
         }
 
         if (dto.getItems() == null || dto.getItems().isEmpty()) {
@@ -98,16 +103,15 @@ public class VentaService {
             venta.setPersona(persona);
             venta.setMetodoPago(dto.getMetodoPago());
         } else {
-            // Venta a externo: no genera factura ni pago, su total entra directo a la caja del dia. Por eso se
-            // cobra al momento, con un metodo del catalogo y con la caja abierta (se comprueba antes de mover stock).
+            // Venta a externo: se cobra al momento (factura y pago), con un metodo del catalogo y con la caja
+            // abierta (se comprueba antes de mover stock).
             if (Boolean.FALSE.equals(dto.getPagada())) {
-                throw new RuntimeException("Una venta a un comprador externo se cobra al momento: no genera factura"
-                        + " para dejarla pendiente de pago");
+                throw new RuntimeException("Una venta a un comprador externo se cobra al momento: no se puede dejar"
+                        + " pendiente de pago");
             }
             venta.setMetodoPago(buscarMetodoPago(dto.getMetodoPago()).getMetodo());
             cajaService.exigirDiaAbiertoParaVenta(venta.getFecha());
-            venta.setNombreCompradorExterno(dto.getNombreCompradorExterno());
-            venta.setContactoCompradorExterno(dto.getContactoCompradorExterno());
+            asignarComprador(venta, dto.getCompradorExterno());
         }
 
         List<DetalleVenta> detalles = new ArrayList<>();
@@ -149,36 +153,71 @@ public class VentaService {
         venta.setDetalles(detalles);
         Venta guardada = ventaRepository.save(venta); // cascade guarda los detalles
 
-        // Si el comprador es del club (persona != null) se le genera una
-        // factura contable real — así toda venta a un miembro del club queda
-        // con soporte fiscal, sin importar si se pagó de contado o no. Los
-        // compradores externos (nombreCompradorExterno) nunca tienen Persona,
-        // así que nunca pueden tener Factura (el campo Factura.persona es
-        // obligatorio) — para ellos basta el comprobante imprimible que arma el
-        // frontend, y caja y reportes toman el total de la propia venta.
-        if (guardada.getPersona() != null) {
-            Factura factura = new Factura();
-            factura.setNumeroFactura(facturaService.generarNumeroFacturaVenta());
-            factura.setFechaEmision(guardada.getFecha());
-            factura.setPersona(guardada.getPersona());
-            factura.setDescripcion("Venta de tienda #" + guardada.getId()
-                    + " (" + detalles.size() + (detalles.size() == 1 ? " ítem)" : " ítems)"));
-            factura.setTotal(total);
-            factura.setConcepto("TIENDA");
-            factura.setFechaVencimiento(FacturaService.calcularVencimiento(guardada.getFecha()));
-            Factura facturaGuardada = facturaRepository.save(factura);
+        // Toda venta queda con su factura propia, a nombre de la persona compradora (del club o externa). Las ventas
+        // a externos anteriores a esta regla no tienen persona ni factura: ver VentasExternas.
+        Factura factura = new Factura();
+        factura.setNumeroFactura(facturaService.generarNumeroFacturaVenta());
+        factura.setFechaEmision(guardada.getFecha());
+        factura.setPersona(guardada.getPersona());
+        factura.setDescripcion("Venta de tienda #" + guardada.getId()
+                + " (" + detalles.size() + (detalles.size() == 1 ? " ítem)" : " ítems)"));
+        factura.setTotal(total);
+        factura.setConcepto("TIENDA");
+        factura.setFechaVencimiento(FacturaService.calcularVencimiento(guardada.getFecha()));
+        Factura facturaGuardada = facturaRepository.save(factura);
 
-            guardada.setFactura(facturaGuardada);
-            guardada = ventaRepository.save(guardada);
+        guardada.setFactura(facturaGuardada);
+        guardada = ventaRepository.save(guardada);
 
-            // Venta de contado (por defecto): se registra el pago para que la factura quede PAGADA y no
-            // pase a mora a los 10 dias. Con pagada=false se deja a cuenta (factura pendiente).
-            if (!Boolean.FALSE.equals(dto.getPagada())) {
-                registrarPagoDeContado(facturaGuardada, dto.getMetodoPago(), total, guardada.getFecha());
-            }
+        // Venta de contado (por defecto): se registra el pago para que la factura quede PAGADA y no
+        // pase a mora a los 10 dias. Con pagada=false se deja a cuenta (factura pendiente).
+        if (!Boolean.FALSE.equals(dto.getPagada())) {
+            registrarPagoDeContado(facturaGuardada, dto.getMetodoPago(), total, guardada.getFecha());
         }
 
         return toResponseDTO(guardada);
+    }
+
+    /**
+     * Busca por documento a quien compra "como externo". Si no existe se crea su ficha de persona. Si es del club
+     * (deportista, entrenador o usuario) la venta queda como venta del club. En ningun caso se cambian los datos de
+     * una ficha que ya existia. En las ventas a externos se guarda ademas el nombre y el contacto tal como estaban
+     * ese dia: es lo que las identifica como externas aunque despues la persona se inscriba.
+     */
+    private void asignarComprador(Venta venta, VentaDTO.CompradorExterno datos) {
+        String documento = VinculosPersonaService.normalizarDocumento(datos.getNumeroDocumento());
+        if (documento == null) {
+            throw new RuntimeException("Indica el numero de documento del comprador");
+        }
+        Persona persona = vinculos.porDocumento(datos.getNumeroDocumento()).orElse(null);
+        if (persona != null && vinculos.esDelClub(persona)) {
+            venta.setPersona(persona);
+            return;
+        }
+        if (persona == null) {
+            persona = new Persona();
+            persona.setNombre(datos.getNombres().trim());
+            persona.setApellidos(datos.getApellidos().trim());
+            persona.setTipoDocumento(datos.getTipoDocumento().trim().toUpperCase(java.util.Locale.ROOT));
+            persona.setNumeroDocumento(documento);
+            persona = personaRepository.save(persona);
+        }
+        venta.setPersona(persona);
+        venta.setNombreCompradorExterno(recortar(persona.getNombre() + " " + persona.getApellidos(), 150));
+        String contacto = datos.getContacto();
+        venta.setContactoCompradorExterno(contacto == null || contacto.isBlank() ? null : contacto.trim());
+    }
+
+    private static String recortar(String texto, int maximo) {
+        return texto.length() <= maximo ? texto : texto.substring(0, maximo);
+    }
+
+    /** Lo que ve la pantalla de ventas antes de guardar: a quien pertenece un documento (solo coincidencia exacta). */
+    @Transactional(readOnly = true)
+    public CompradorEncontradoDTO buscarComprador(String numeroDocumento) {
+        return vinculos.porDocumento(numeroDocumento)
+                .map(p -> new CompradorEncontradoDTO(true, p.getNombre(), p.getApellidos(), vinculos.esDelClub(p)))
+                .orElseGet(() -> new CompradorEncontradoDTO(false, null, null, false));
     }
 
     /**
@@ -299,11 +338,11 @@ public class VentaService {
 
     private void validarComprador(VentaDTO dto) {
         boolean tienePersona = dto.getPersonaId() != null;
-        boolean tieneExterno = dto.getNombreCompradorExterno() != null && !dto.getNombreCompradorExterno().isBlank();
+        boolean tieneExterno = dto.getCompradorExterno() != null;
 
         if (tienePersona == tieneExterno) {
-            throw new RuntimeException(
-                    "La venta debe tener exactamente un comprador: o una persona del club (personaId) o un comprador externo (nombreCompradorExterno), no ambos ni ninguno");
+            throw new RuntimeException("La venta debe tener exactamente un comprador: o una persona del club, o un"
+                    + " comprador externo con nombres, apellidos y documento");
         }
     }
 
@@ -319,11 +358,20 @@ public class VentaService {
         dto.setMotivoAnulacion(v.getMotivoAnulacion());
         dto.setFechaAnulacion(v.getFechaAnulacion());
 
-        if (v.getPersona() != null) {
-            dto.setPersonaId(v.getPersona().getId());
-            dto.setNombreComprador(v.getPersona().getNombre() + " " + v.getPersona().getApellidos());
-        } else {
+        Persona persona = v.getPersona();
+        boolean externo = v.getNombreCompradorExterno() != null;
+        dto.setCompradorExterno(externo);
+        if (persona != null) {
+            dto.setPersonaId(persona.getId());
+        }
+        if (externo) {
             dto.setNombreComprador(v.getNombreCompradorExterno());
+            if (persona != null && persona.getNumeroDocumento() != null) {
+                String tipo = persona.getTipoDocumento() == null ? "" : persona.getTipoDocumento() + " ";
+                dto.setDocumentoComprador(tipo + persona.getNumeroDocumento());
+            }
+        } else if (persona != null) {
+            dto.setNombreComprador(persona.getNombre() + " " + persona.getApellidos());
         }
 
         if (v.getDetalles() != null) {
