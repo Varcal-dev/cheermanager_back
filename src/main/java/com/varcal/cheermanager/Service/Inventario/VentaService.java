@@ -23,6 +23,8 @@ import com.varcal.cheermanager.Models.Inventario.DetalleVenta;
 import com.varcal.cheermanager.Models.Inventario.ProductoVariante;
 import com.varcal.cheermanager.Models.Inventario.Venta;
 import com.varcal.cheermanager.Models.Personas.Persona;
+import com.varcal.cheermanager.Service.Caja.CajaService;
+import com.varcal.cheermanager.Service.Caja.VentasExternas;
 import com.varcal.cheermanager.Service.Financiero.FacturaService;
 import com.varcal.cheermanager.Service.Financiero.PagoService;
 import com.varcal.cheermanager.repository.Financiero.FacturaRepository;
@@ -65,6 +67,9 @@ public class VentaService {
     @Autowired
     private MovimientoInventarioService movimientoInventarioService;
 
+    @Autowired
+    private CajaService cajaService;
+
     // Se marca @Transactional porque una venta toca varias tablas (Venta,
     // N DetalleVenta, N MovimientoInventario, N ProductoVariante.stockActual)
     // — si falla a mitad de camino (ej. un ítem sin stock), nada debe quedar
@@ -73,27 +78,36 @@ public class VentaService {
     public VentaResponseDTO registrar(VentaDTO dto) {
         validarComprador(dto);
 
+        // Cargar una venta a una factura que ya existe no sube el total de esa factura: la venta quedaria sin
+        // cobrar. Cada venta a un miembro del club genera su propia factura.
+        if (dto.getFacturaId() != null) {
+            throw new RuntimeException("Una venta no se puede cargar a una factura existente: el total de la factura"
+                    + " no cambia y la venta nunca se cobraría. Registra la venta sin factura: si el comprador es del"
+                    + " club se genera una factura propia, que puede quedar pendiente de pago");
+        }
+
         if (dto.getItems() == null || dto.getItems().isEmpty()) {
             throw new RuntimeException("La venta debe tener al menos un ítem");
         }
 
         Venta venta = new Venta();
         venta.setFecha(com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy());
-        venta.setMetodoPago(dto.getMetodoPago());
-
         if (dto.getPersonaId() != null) {
             Persona persona = personaRepository.findById(dto.getPersonaId())
                     .orElseThrow(() -> new RuntimeException("Persona no encontrada con ID: " + dto.getPersonaId()));
             venta.setPersona(persona);
+            venta.setMetodoPago(dto.getMetodoPago());
         } else {
+            // Venta a externo: no genera factura ni pago, su total entra directo a la caja del dia. Por eso se
+            // cobra al momento, con un metodo del catalogo y con la caja abierta (se comprueba antes de mover stock).
+            if (Boolean.FALSE.equals(dto.getPagada())) {
+                throw new RuntimeException("Una venta a un comprador externo se cobra al momento: no genera factura"
+                        + " para dejarla pendiente de pago");
+            }
+            venta.setMetodoPago(buscarMetodoPago(dto.getMetodoPago()).getMetodo());
+            cajaService.exigirDiaAbiertoParaVenta(venta.getFecha());
             venta.setNombreCompradorExterno(dto.getNombreCompradorExterno());
             venta.setContactoCompradorExterno(dto.getContactoCompradorExterno());
-        }
-
-        if (dto.getFacturaId() != null) {
-            Factura factura = facturaRepository.findById(dto.getFacturaId())
-                    .orElseThrow(() -> new RuntimeException("Factura no encontrada con ID: " + dto.getFacturaId()));
-            venta.setFactura(factura);
         }
 
         List<DetalleVenta> detalles = new ArrayList<>();
@@ -135,15 +149,14 @@ public class VentaService {
         venta.setDetalles(detalles);
         Venta guardada = ventaRepository.save(venta); // cascade guarda los detalles
 
-        // Si el comprador es un deportista del club (persona != null) y la
-        // venta no venía ya ligada a una factura existente (dto.getFacturaId()),
-        // se le genera una factura contable real — así toda venta a un
-        // miembro del club queda con soporte fiscal, sin importar si se pagó
-        // de contado o no. Los compradores externos (nombreCompradorExterno)
-        // nunca tienen Persona, así que nunca pueden tener Factura (el campo
-        // Factura.persona es obligatorio) — para ellos basta el comprobante
-        // imprimible que ya arma el frontend con los datos de la venta.
-        if (guardada.getPersona() != null && guardada.getFactura() == null) {
+        // Si el comprador es del club (persona != null) se le genera una
+        // factura contable real — así toda venta a un miembro del club queda
+        // con soporte fiscal, sin importar si se pagó de contado o no. Los
+        // compradores externos (nombreCompradorExterno) nunca tienen Persona,
+        // así que nunca pueden tener Factura (el campo Factura.persona es
+        // obligatorio) — para ellos basta el comprobante imprimible que arma el
+        // frontend, y caja y reportes toman el total de la propia venta.
+        if (guardada.getPersona() != null) {
             Factura factura = new Factura();
             factura.setNumeroFactura(facturaService.generarNumeroFacturaVenta());
             factura.setFechaEmision(guardada.getFecha());
@@ -154,7 +167,6 @@ public class VentaService {
             factura.setConcepto("TIENDA");
             factura.setFechaVencimiento(FacturaService.calcularVencimiento(guardada.getFecha()));
             Factura facturaGuardada = facturaRepository.save(factura);
-
 
             guardada.setFactura(facturaGuardada);
             guardada = ventaRepository.save(guardada);
@@ -197,11 +209,10 @@ public class VentaService {
         if (nombre == null || nombre.isBlank()) {
             throw new RuntimeException("Indica el metodo de pago de la venta");
         }
-        String buscado = nombre.trim().toLowerCase();
         List<MetodoPago> todos = metodoPagoRepository.findAll();
-        return todos.stream().filter(m -> m.getMetodo().equalsIgnoreCase(buscado)).findFirst()
-                .or(() -> todos.stream().filter(m -> m.getMetodo().toLowerCase().startsWith(buscado)).findFirst())
+        String elegido = VentasExternas.delCatalogo(nombre, todos.stream().map(MetodoPago::getMetodo).toList())
                 .orElseThrow(() -> new RuntimeException("Metodo de pago no reconocido: " + nombre));
+        return todos.stream().filter(m -> m.getMetodo().equals(elegido)).findFirst().orElseThrow();
     }
 
     @Transactional(readOnly = true)
@@ -226,7 +237,8 @@ public class VentaService {
     // hizo, sin borrar nada, para no perder el rastro contable:
     //  - stock: un movimiento de ENTRADA por cada linea de productos que controlan stock;
     //  - cobro: si la venta creo su propia factura de tienda, se anulan sus pagos y la factura;
-    //    si la venta se cargo a una factura ya existente (facturaId), esa factura NO se toca.
+    //    si es una venta antigua cargada a una factura ajena (ya no se admite), esa factura NO se toca;
+    //  - venta a externo: deja de contar en la caja de su fecha, que debe estar abierta.
     // Todo en una sola transaccion: o se reversa completo o no se reversa nada.
     // READ_COMMITTED: lo leido despues de bloquear la factura es lo ultimo confirmado (ver PagoService).
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -240,6 +252,9 @@ public class VentaService {
         }
 
         Factura factura = venta.getFactura();
+        if (venta.getPersona() == null && factura == null) {
+            cajaService.exigirDiaAbiertoParaVenta(venta.getFecha());
+        }
         if (esFacturaPropia(venta, factura) && !Boolean.TRUE.equals(factura.getAnulada())) {
             String motivoCobro = "Venta #" + id + " anulada: " + m;
             // Bloquear la factura ANTES de leer sus pagos (mismo bloqueo que PagoService y ConciliacionService): asi

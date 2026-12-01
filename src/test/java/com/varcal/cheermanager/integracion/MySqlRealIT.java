@@ -57,7 +57,11 @@ import com.varcal.cheermanager.Models.Financiero.Factura;
 import com.varcal.cheermanager.Models.Personas.Persona;
 import com.varcal.cheermanager.DTO.Financiero.ResumenGeneracionCobrosDTO;
 import com.varcal.cheermanager.Service.Financiero.PagoService;
+import com.varcal.cheermanager.Service.Caja.CajaService;
 import com.varcal.cheermanager.Service.Caja.ConciliacionService;
+import com.varcal.cheermanager.Service.Dashboard.DashboardFinanzasService;
+import com.varcal.cheermanager.Service.Reportes.AnalisisService;
+import com.varcal.cheermanager.Service.Reportes.ReportesService;
 import com.varcal.cheermanager.Service.Inventario.VentaService;
 import com.varcal.cheermanager.DTO.Inventario.VentaDTO;
 import com.varcal.cheermanager.Service.Org_dep.InscripcionService;
@@ -131,6 +135,10 @@ class MySqlRealIT {
     @Autowired UserRepository userRepository;
     @Autowired MetodoPagoRepository metodoPagoRepository;
     @Autowired ExportesService exportesService;
+    @Autowired CajaService cajaService;
+    @Autowired ReportesService reportesService;
+    @Autowired AnalisisService analisisService;
+    @Autowired DashboardFinanzasService dashboardFinanzasService;
     @Autowired CopiaDatosService copiaDatosService;
     @Autowired TenantLookupRepository tenantLookup;
 
@@ -392,6 +400,91 @@ class MySqlRealIT {
                 Integer.class, varianteId), "el stock no se devuelve");
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM ventas WHERE id = ? AND anulada = TRUE",
                 Integer.class, ventaId));
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // F0-3: las ventas a externos entran en caja, reportes y tablero; los cierres anteriores no cambian.
+    // ---------------------------------------------------------------------------------------------------------
+
+    private Integer sembrarVentaExterna(int clubId, LocalDate fecha, String comprador, String metodo, String total,
+            boolean anulada) {
+        return insertar("INSERT INTO ventas (club_id, fecha, total, metodo_pago, nombre_comprador_externo, anulada) "
+                + "VALUES (?, ?, ?, ?, ?, ?)", clubId, java.sql.Date.valueOf(fecha), new BigDecimal(total), metodo,
+                comprador, anulada);
+    }
+
+    private static void assertDinero(String esperado, BigDecimal real) {
+        assertTrue(real != null && new BigDecimal(esperado).compareTo(real) == 0, "esperaba " + esperado + " y fue " + real);
+    }
+
+    @Test
+    void lasVentasAExternosEntranEnCajaReportesYTablero() {
+        LocalDate hoy = com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy();
+        LocalDate dia = hoy.minusDays(200); // fecha propia de esta prueba: ninguna otra siembra nada ahi
+        String comprador = "ItF03" + Long.toString(System.nanoTime(), 36);
+
+        Integer ventaId = sembrarVentaExterna(2, dia, comprador, "Efectivo", "1000.00", false);
+        sembrarVentaExterna(2, dia, comprador, "efectivo", "500.00", false);
+        sembrarVentaExterna(2, dia, comprador, "Transferencia", "2000.00", false);
+        sembrarVentaExterna(2, dia, comprador, "Efectivo", "700.00", true);
+        sembrarVentaExterna(1, dia, "ItOtroClub", "Efectivo", "999.00", false);
+        // Cierre hecho antes de V49: la columna nueva queda en 0.
+        insertar("INSERT INTO cierres_caja (club_id, fecha, estado, total_pagado, efectivo_esperado) "
+                + "VALUES (2, ?, 'CERRADA', 0, 0)", java.sql.Date.valueOf(dia));
+
+        CajaService.Resumen antiguo = TenantContext.runAs(2, () -> cajaService.resumen(dia));
+        assertDinero("0", antiguo.totalPagado());
+        assertDinero("3500", antiguo.externasFueraDelCierre());
+        assertDinero("1500", antiguo.efectivoFueraDelCierre());
+        assertFalse(antiguo.desfaseConCierre());
+
+        // Con la caja cerrada no se puede anular la venta, y no cambia nada.
+        assertThrows(RuntimeException.class,
+                () -> TenantContext.runAs(2, () -> ventaService.anular(ventaId, "Anulada durante la prueba")));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM ventas WHERE id = ? AND anulada = TRUE",
+                Integer.class, ventaId));
+
+        CajaService.Resumen abierto = TenantContext.runAs(2, () -> cajaService.reabrir(dia, "Reabierta por la prueba"));
+        assertDinero("3500", abierto.totalPagado());
+        assertDinero("1500", abierto.efectivoEsperado());
+        assertEquals(List.of("Efectivo", "Transferencia bancaria"),
+                abierto.porMetodo().stream().map(CajaService.Linea::nombre).toList());
+        assertEquals(3, abierto.porTipo().get(0).cantidad());
+        assertEquals(1, abierto.anulados());
+        assertDinero("700", abierto.totalAnulado());
+
+        CajaService.Resumen cerrado = TenantContext.runAs(2,
+                () -> cajaService.cerrar(dia, new BigDecimal("1500"), null));
+        assertFalse(cerrado.desfaseConCierre());
+        assertDinero("0", cerrado.externasFueraDelCierre());
+        Map<String, Object> fila = jdbc.queryForMap(
+                "SELECT incluye_ventas_externas AS incluye, total_pagado FROM cierres_caja WHERE club_id = 2 AND fecha = ?",
+                java.sql.Date.valueOf(dia));
+        assertEquals(Boolean.TRUE, fila.get("incluye"));
+        assertDinero("3500", (BigDecimal) fila.get("total_pagado"));
+
+        ReportesService.Financiero rep = TenantContext.runAs(2, () -> reportesService.financiero(dia, dia, hoy));
+        assertDinero("3500", rep.totales().cobrado());
+        assertDinero("3500", rep.totales().ventasExternas());
+        assertEquals(3, rep.totales().numeroVentasExternas());
+        assertEquals(0, rep.totales().pagos());
+        assertDinero("3500", rep.meses().get(0).cobrado());
+        assertEquals(List.of("Transferencia bancaria", "Efectivo"),
+                rep.porMetodo().stream().map(ReportesService.Item::nombre).toList());
+        assertDinero("3500",
+                TenantContext.runAs(2, () -> analisisService.analizar(dia, dia, hoy)).resumen().cobrado());
+
+        String csv = TenantContext.runAs(2,
+                () -> new String(exportesService.ventas(dia, dia), StandardCharsets.UTF_8));
+        assertTrue(csv.contains(comprador), csv);
+        assertTrue(csv.contains("Transferencia bancaria"), csv);
+        assertFalse(csv.contains("ItOtroClub"), csv);
+
+        BigDecimal antes = TenantContext.runAs(2, () -> dashboardFinanzasService.obtenerResumen()).getRecaudoMesActual();
+        Integer deHoy = sembrarVentaExterna(2, hoy, comprador, "Efectivo", "1234.00", false);
+        BigDecimal despues = TenantContext.runAs(2, () -> dashboardFinanzasService.obtenerResumen()).getRecaudoMesActual();
+        assertDinero("1234", despues.subtract(antes));
+        jdbc.update("DELETE FROM ventas WHERE id = ?", deHoy);
     }
 
     /** Ejecuta con el usuario autenticado (los movimientos de inventario lo exigen) en el hilo actual. */
@@ -722,7 +815,7 @@ class MySqlRealIT {
 
     /** Lo sembrado en un club para comprobar que sus datos no aparecen en otro. */
     private record Sembrado(Integer personaId, Integer deportistaId, String apellidos, String numeroFactura,
-            String notaCaja) {
+            String notaCaja, String compradorExterno) {
     }
 
     /**
@@ -734,6 +827,7 @@ class MySqlRealIT {
         final String apellidos = "ItExp" + marcador;
         final String numeroFactura = "ITE-" + marcador;
         final String notaCaja = "ItCaja" + marcador;
+        final String compradorExterno = "ItComprador" + marcador;
         final Integer[] ids = new Integer[2];
         TenantContext.runAs(clubId, () -> {
             Persona p = new Persona();
@@ -762,7 +856,9 @@ class MySqlRealIT {
                     + "VALUES (?, ?, 'REABIERTA', 0, 0, ?)", clubId,
                     java.sql.Date.valueOf(com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy()), notaCaja);
         }
-        return new Sembrado(ids[0], ids[1], apellidos, numeroFactura, notaCaja);
+        sembrarVentaExterna(clubId, com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy(), compradorExterno,
+                "Efectivo", "10.00", false);
+        return new Sembrado(ids[0], ids[1], apellidos, numeroFactura, notaCaja, compradorExterno);
     }
 
     private java.util.Map<String, String> exportesDelClub(int clubId) {
@@ -776,6 +872,7 @@ class MySqlRealIT {
             csv.put("facturas", new String(exportesService.facturas(desde, hasta), StandardCharsets.UTF_8));
             csv.put("pagos", new String(exportesService.pagos(desde, hasta), StandardCharsets.UTF_8));
             csv.put("cierres_caja", new String(exportesService.cierresCaja(desde, hasta), StandardCharsets.UTF_8));
+            csv.put("ventas", new String(exportesService.ventas(desde, hasta), StandardCharsets.UTF_8));
             return csv;
         });
     }
@@ -800,6 +897,7 @@ class MySqlRealIT {
         marcador.put("facturas", Sembrado::numeroFactura);
         marcador.put("pagos", Sembrado::numeroFactura);
         marcador.put("cierres_caja", Sembrado::notaCaja);
+        marcador.put("ventas", Sembrado::compradorExterno);
 
         for (var e : marcador.entrySet()) {
             String nombre = e.getKey();

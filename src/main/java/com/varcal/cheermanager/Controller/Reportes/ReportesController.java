@@ -20,7 +20,7 @@ import com.varcal.cheermanager.Utils.RequiresPermission;
 /**
  * Reporte financiero consolidado y exportes CSV por rango de fechas (desde / hasta, AAAA-MM-DD, ambos opcionales:
  * por defecto los ultimos 12 meses). Todo es GET y de solo lectura: sigue disponible con la suscripcion vencida.
- * Finanzas (facturas, pagos, caja): generar_reporte_financiero. Asistencia y evaluaciones: exportar_listados.
+ * Finanzas (facturas, pagos, ventas, caja): generar_reporte_financiero. Asistencia y evaluaciones: exportar_listados.
  */
 @RestController
 @RequestMapping("/api")
@@ -77,6 +77,14 @@ public class ReportesController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
         return csv(exportes.cierresCaja(desde, hasta), "cierres-caja", desde, hasta);
+    }
+
+    @GetMapping("/exportes/ventas")
+    @RequiresPermission("generar_reporte_financiero")
+    public ResponseEntity<byte[]> ventas(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
+        return csv(exportes.ventas(desde, hasta), "ventas", desde, hasta);
     }
 
     @GetMapping("/exportes/asistencia")

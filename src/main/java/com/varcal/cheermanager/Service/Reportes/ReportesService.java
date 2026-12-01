@@ -5,6 +5,7 @@ import java.sql.Date;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -14,6 +15,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.varcal.cheermanager.Service.Caja.CajaService;
+import com.varcal.cheermanager.Service.Caja.VentasExternas;
 import com.varcal.cheermanager.Tenant.TenantContext;
 
 import jakarta.persistence.EntityManager;
@@ -23,8 +26,9 @@ import jakarta.persistence.PersistenceContext;
  * Reporte financiero consolidado del club: facturado y cobrado por mes, por concepto y por metodo de pago,
  * y la cartera pendiente HOY con su antiguedad. Solo lectura. Consultas nativas filtradas a mano por club_id.
  *
- * Criterios (los mismos de la pantalla de facturas): una factura anulada no cuenta; solo los pagos en estado
- * "Pagado" cuentan como cobrado; una factura esta en mora si tiene saldo y su fecha de vencimiento ya paso.
+ * Criterios (los mismos de la pantalla de facturas): una factura anulada no cuenta; cuentan como cobrado los pagos
+ * en estado "Pagado" y las ventas a compradores externos vigentes (no generan factura ni pago, asi que no entran en
+ * lo facturado); una factura esta en mora si tiene saldo y su fecha de vencimiento ya paso.
  */
 @Service
 public class ReportesService {
@@ -48,7 +52,9 @@ public class ReportesService {
             BigDecimal saldoEnMora, List<Tramo> antiguedad) {
     }
 
-    public record Totales(BigDecimal facturado, long facturas, BigDecimal cobrado, long pagos) {
+    /** cobrado incluye ventasExternas; pagos cuenta solo pagos y numeroVentasExternas las ventas a externos. */
+    public record Totales(BigDecimal facturado, long facturas, BigDecimal cobrado, long pagos,
+            BigDecimal ventasExternas, long numeroVentasExternas) {
     }
 
     public record Financiero(LocalDate desde, LocalDate hasta, Totales totales, List<Mes> meses,
@@ -104,6 +110,22 @@ public class ReportesService {
             nPagos += ((Number) p[2]).longValue();
         }
 
+        BigDecimal totalExternas = BigDecimal.ZERO;
+        long nExternas = 0;
+        List<Object[]> externas = new ArrayList<>(); // [metodo guardado, cantidad, total]
+        for (Object[] v : consulta("SELECT DATE_FORMAT(v.fecha, '%Y-%m'), v.metodo_pago, COUNT(*), SUM(v.total) "
+                + "FROM ventas v WHERE v.club_id = :club AND v.anulada = 0 AND v.persona_id IS NULL "
+                + "AND v.factura_id IS NULL AND v.fecha BETWEEN :desde AND :hasta GROUP BY 1, 2", club, r)) {
+            BigDecimal monto = dec(v[3]);
+            BigDecimal[] mes = meses.computeIfAbsent((String) v[0],
+                    k -> new BigDecimal[] { BigDecimal.ZERO, BigDecimal.ZERO });
+            mes[1] = mes[1].add(monto);
+            totalCobrado = totalCobrado.add(monto);
+            totalExternas = totalExternas.add(monto);
+            nExternas += ((Number) v[2]).longValue();
+            externas.add(new Object[] { v[1], v[2], v[3] });
+        }
+
         List<Mes> serie = new ArrayList<>();
         meses.forEach((k, v) -> serie.add(new Mes(k, v[0], v[1])));
 
@@ -114,9 +136,33 @@ public class ReportesService {
                 + "JOIN metodos_pago mp ON mp.id = p.metodo_pago_id "
                 + "WHERE p.club_id = :club AND p.estado = 'Pagado' AND p.fecha BETWEEN :desde AND :hasta "
                 + "GROUP BY mp.metodo ORDER BY 2 DESC", club, r));
+        if (!externas.isEmpty()) {
+            porMetodo = sumarPorMetodo(porMetodo, VentasExternas.porMetodo(externas, catalogoDeMetodos()));
+        }
 
-        return new Financiero(r.desde(), r.hasta(), new Totales(totalFacturado, nFacturas, totalCobrado, nPagos),
+        return new Financiero(r.desde(), r.hasta(),
+                new Totales(totalFacturado, nFacturas, totalCobrado, nPagos, totalExternas, nExternas),
                 serie, porConcepto, porMetodo, cartera(club, hoy));
+    }
+
+    /** Catalogo global de metodos de pago (no es una tabla de club). */
+    @SuppressWarnings("unchecked")
+    private List<String> catalogoDeMetodos() {
+        return em.createNativeQuery("SELECT metodo FROM metodos_pago ORDER BY id").getResultList();
+    }
+
+    /** Suma las ventas a externos a lo cobrado por metodo (mismo nombre, misma linea), de mayor a menor. */
+    static List<Item> sumarPorMetodo(List<Item> pagos, List<CajaService.Linea> ventas) {
+        Map<String, Item> m = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        pagos.forEach(i -> m.merge(i.nombre(), i, ReportesService::sumar));
+        ventas.forEach(v -> m.merge(v.nombre(), new Item(v.nombre(), v.total(), v.cantidad()), ReportesService::sumar));
+        List<Item> out = new ArrayList<>(m.values());
+        out.sort(Comparator.comparing(Item::monto).reversed());
+        return out;
+    }
+
+    private static Item sumar(Item a, Item b) {
+        return new Item(a.nombre(), a.monto().add(b.monto()), a.cantidad() + b.cantidad());
     }
 
     /** Cartera de HOY (no depende del rango): facturas vigentes con saldo, y su antiguedad si ya vencieron. */
