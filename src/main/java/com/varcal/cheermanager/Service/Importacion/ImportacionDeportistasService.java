@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -23,15 +24,16 @@ import com.varcal.cheermanager.Models.Personas.Acudiente;
 import com.varcal.cheermanager.Models.Personas.Deportista;
 import com.varcal.cheermanager.Models.Personas.EstadoPersona;
 import com.varcal.cheermanager.Models.Personas.Genero;
+import com.varcal.cheermanager.Models.Personas.Persona;
 import com.varcal.cheermanager.Service.Clubes.SuscripcionService;
 import com.varcal.cheermanager.Service.Persona.AcudienteService;
 import com.varcal.cheermanager.Service.Persona.PersonaService;
+import com.varcal.cheermanager.Service.Persona.VinculosPersonaService;
 import com.varcal.cheermanager.repository.Financiero.ConvenioRepository;
 import com.varcal.cheermanager.repository.Org_dep.NivelRepository;
 import com.varcal.cheermanager.repository.Personas.AcudienteRepository;
 import com.varcal.cheermanager.repository.Personas.EstadoPersonaRepository;
 import com.varcal.cheermanager.repository.Personas.GeneroRepository;
-import com.varcal.cheermanager.repository.Personas.PersonaRepository;
 import com.varcal.cheermanager.Tenant.TenantContext;
 
 /**
@@ -74,7 +76,7 @@ public class ImportacionDeportistasService {
     private final PersonaService personaService;
     private final AcudienteService acudienteService;
     private final SuscripcionService suscripcionService;
-    private final PersonaRepository personaRepository;
+    private final VinculosPersonaService vinculos;
     private final AcudienteRepository acudienteRepository;
     private final GeneroRepository generoRepository;
     private final EstadoPersonaRepository estadoRepository;
@@ -82,14 +84,14 @@ public class ImportacionDeportistasService {
     private final ConvenioRepository convenioRepository;
 
     public ImportacionDeportistasService(PersonaService personaService, AcudienteService acudienteService,
-            SuscripcionService suscripcionService, PersonaRepository personaRepository,
+            SuscripcionService suscripcionService, VinculosPersonaService vinculos,
             AcudienteRepository acudienteRepository, GeneroRepository generoRepository,
             EstadoPersonaRepository estadoRepository, NivelRepository nivelRepository,
             ConvenioRepository convenioRepository) {
         this.personaService = personaService;
         this.acudienteService = acudienteService;
         this.suscripcionService = suscripcionService;
-        this.personaRepository = personaRepository;
+        this.vinculos = vinculos;
         this.acudienteRepository = acudienteRepository;
         this.generoRepository = generoRepository;
         this.estadoRepository = estadoRepository;
@@ -182,8 +184,14 @@ public class ImportacionDeportistasService {
                 errores.add("El numero de documento es obligatorio");
             } else if (!docsEnArchivo.add(doc)) {
                 errores.add("El documento " + doc + " esta repetido en el archivo");
-            } else if (personaRepository.findByNumeroDocumento(doc).isPresent()) {
-                errores.add("El documento " + doc + " ya esta registrado en el sistema");
+            } else {
+                Optional<Persona> existente = vinculos.porDocumento(doc);
+                if (existente.isPresent() && vinculos.esDelClub(existente.get())) {
+                    errores.add("El documento " + doc + " ya esta registrado en el sistema");
+                } else if (existente.isPresent()) {
+                    avisos.add("Ya hay una ficha sin inscripcion con este documento (por ejemplo, de una compra en la"
+                            + " tienda): se usara y se actualizara con los datos de esta fila");
+                }
             }
             String tipoDoc = v.get("tipo_documento");
             dto.setTipoDocumento(tipoDoc == null ? null : recortar(tipoDoc.toUpperCase(), 20));

@@ -146,7 +146,9 @@ class AnonimizacionServiceTest {
                 Fakes.proxy(AcudienteRepository.class, acudientes),
                 Fakes.proxy(DeportistaAcudienteRepository.class, vinculos),
                 Fakes.proxy(HistorialMedicoRepository.class, repoHistorial), Fakes.proxy(FacturaRepository.class, facs),
-                Fakes.proxy(PagoRepository.class, pagos), Fakes.proxy(AnonimizacionRepository.class, anon));
+                Fakes.proxy(PagoRepository.class, pagos), Fakes.proxy(AnonimizacionRepository.class, anon),
+                Fakes.proxy(com.varcal.cheermanager.repository.Inventario.VentaRepository.class,
+                        new Repo().on("findByPersonaIdOrderByFechaDesc", a -> java.util.List.of())));
     }
 
     Usuario ejecutor() {

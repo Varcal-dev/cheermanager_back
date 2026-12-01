@@ -17,7 +17,9 @@ import com.varcal.cheermanager.Models.Legal.Anonimizacion;
 import com.varcal.cheermanager.Models.Personas.Acudiente;
 import com.varcal.cheermanager.Models.Personas.Deportista;
 import com.varcal.cheermanager.Models.Personas.DeportistaAcudiente;
+import com.varcal.cheermanager.Models.Inventario.Venta;
 import com.varcal.cheermanager.Models.Personas.Persona;
+import com.varcal.cheermanager.repository.Inventario.VentaRepository;
 import com.varcal.cheermanager.repository.Auth.UserRepository;
 import com.varcal.cheermanager.repository.Financiero.FacturaRepository;
 import com.varcal.cheermanager.repository.Financiero.PagoRepository;
@@ -69,12 +71,13 @@ public class AnonimizacionService {
     private final FacturaRepository facturaRepository;
     private final PagoRepository pagoRepository;
     private final AnonimizacionRepository anonimizacionRepository;
+    private final VentaRepository ventaRepository;
 
     public AnonimizacionService(PersonaRepository personaRepository, DeportistaRepository deportistaRepository,
             UserRepository userRepository, AcudienteRepository acudienteRepository,
             DeportistaAcudienteRepository vinculoRepository, HistorialMedicoRepository historialRepository,
             FacturaRepository facturaRepository, PagoRepository pagoRepository,
-            AnonimizacionRepository anonimizacionRepository) {
+            AnonimizacionRepository anonimizacionRepository, VentaRepository ventaRepository) {
         this.personaRepository = personaRepository;
         this.deportistaRepository = deportistaRepository;
         this.userRepository = userRepository;
@@ -84,6 +87,7 @@ public class AnonimizacionService {
         this.facturaRepository = facturaRepository;
         this.pagoRepository = pagoRepository;
         this.anonimizacionRepository = anonimizacionRepository;
+        this.ventaRepository = ventaRepository;
     }
 
     @Transactional
@@ -121,6 +125,15 @@ public class AnonimizacionService {
             p.setFechaNacimiento(LocalDate.of(p.getFechaNacimiento().getYear(), 1, 1)); // se conserva solo el año
         }
         personaRepository.save(p);
+
+        // Compras de tienda hechas como externo (antes de inscribirse): guardan su nombre y contacto aparte.
+        for (Venta venta : ventaRepository.findByPersonaIdOrderByFechaDesc(personaId)) {
+            if (venta.getNombreCompradorExterno() != null) {
+                venta.setNombreCompradorExterno(NOMBRE_ANONIMO + " #" + p.getId());
+                venta.setContactoCompradorExterno(null);
+                ventaRepository.save(venta);
+            }
+        }
 
         // 2) Ficha deportiva
         d.setContactoEmergencia(null);

@@ -14,13 +14,11 @@ import lombok.Data;
 @Data
 public class VentaDTO {
     // Exactamente uno de los dos: personaId (comprador del club) o
-    // nombreCompradorExterno (comprador externo). El service rechaza si
-    // vienen ambos o ninguno.
+    // compradorExterno (comprador que no es del club, identificado por su
+    // documento). El service rechaza si vienen ambos o ninguno.
     private Integer personaId;
-    @Size(max = 150, message = "El nombre del comprador admite maximo 150 caracteres")
-    private String nombreCompradorExterno;
-    @Size(max = 150, message = "El contacto del comprador admite maximo 150 caracteres")
-    private String contactoCompradorExterno;
+    @Valid
+    private CompradorExterno compradorExterno;
 
     @Size(max = 30, message = "El metodo de pago admite maximo 30 caracteres")
     private String metodoPago;
@@ -36,6 +34,28 @@ public class VentaDTO {
     @NotEmpty(message = "La venta debe tener al menos un item")
     @Valid
     private List<ItemVentaDTO> items;
+
+    /**
+     * Datos para facturar a quien no es del club. Si ya existe una persona con ese documento se usa esa ficha tal
+     * como esta (los nombres enviados no la cambian).
+     */
+    @Data
+    public static class CompradorExterno {
+        @NotBlank(message = "Indica los nombres del comprador")
+        @Size(max = 100, message = "Los nombres del comprador admiten maximo 100 caracteres")
+        private String nombres;
+        @NotBlank(message = "Indica los apellidos del comprador")
+        @Size(max = 100, message = "Los apellidos del comprador admiten maximo 100 caracteres")
+        private String apellidos;
+        @NotBlank(message = "Indica el tipo de documento del comprador")
+        @Size(max = 20, message = "El tipo de documento admite maximo 20 caracteres")
+        private String tipoDocumento;
+        @NotBlank(message = "Indica el numero de documento del comprador")
+        @Size(max = 30, message = "El numero de documento admite maximo 30 caracteres")
+        private String numeroDocumento;
+        @Size(max = 150, message = "El contacto del comprador admite maximo 150 caracteres")
+        private String contacto;
+    }
 
     @Data
     public static class ItemVentaDTO {

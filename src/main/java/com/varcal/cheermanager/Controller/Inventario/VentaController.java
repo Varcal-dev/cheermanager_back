@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import com.varcal.cheermanager.config.ErrorPublico;
+import com.varcal.cheermanager.DTO.Inventario.CompradorEncontradoDTO;
 import com.varcal.cheermanager.DTO.Inventario.VentaDTO;
 import com.varcal.cheermanager.DTO.Inventario.VentaResponseDTO;
 import com.varcal.cheermanager.Service.Inventario.VentaService;
@@ -50,6 +51,19 @@ public class VentaController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
         return ResponseEntity.ok(ventaService.listarPorRango(desde, hasta));
+    }
+
+    public record BuscarCompradorRequest(String numeroDocumento) {
+    }
+
+    /**
+     * A quien pertenece un documento, para mostrarlo antes de registrar una venta a un externo. POST para que el
+     * documento no quede en la URL ni en los registros de acceso. No cambia nada.
+     */
+    @PostMapping("/comprador")
+    @RequiresPermission("registrar_venta")
+    public ResponseEntity<CompradorEncontradoDTO> buscarComprador(@RequestBody BuscarCompradorRequest req) {
+        return ResponseEntity.ok(ventaService.buscarComprador(req.numeroDocumento()));
     }
 
     public record AnularRequest(String motivo) {

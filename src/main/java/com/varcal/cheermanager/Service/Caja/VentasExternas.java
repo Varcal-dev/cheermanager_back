@@ -9,10 +9,10 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Reglas comunes de las ventas a compradores externos (sin persona del club). No generan factura ni pago: lo
- * cobrado es el total de la propia venta, de contado y en su fecha, y deja de contar si la venta se anula.
- * Una venta es "externa" para el dinero cuando no tiene persona NI factura (si tuviera factura, el cobro ya se
- * cuenta por sus pagos).
+ * Reglas de las ventas a compradores externos SIN factura (las anteriores a que toda venta generara factura). No
+ * tienen pago: lo cobrado es el total de la propia venta, de contado y en su fecha, y deja de contar si se anula.
+ * Una venta es "externa" para el dinero cuando no tiene persona NI factura. Las ventas a externos actuales tienen
+ * las dos cosas, asi que su cobro se cuenta por sus pagos y no entra aqui (no se suma dos veces).
  */
 public final class VentasExternas {
 

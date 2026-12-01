@@ -6,4 +6,6 @@ import com.varcal.cheermanager.Models.Personas.Entrenador;
 
 @Repository
 public interface EntrenadorRepository extends JpaRepository<Entrenador, Integer> {
+
+    boolean existsByPersonaId(Integer personaId);
 }
