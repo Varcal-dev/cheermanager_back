@@ -1,5 +1,6 @@
 package com.varcal.cheermanager.Tenant;
 
+import com.varcal.cheermanager.Service.Legal.LegalService;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -86,7 +87,19 @@ class AislamientoEntreClubesTest {
     private int crearClub(String superToken, String nombre, String adminEmail, boolean plantilla) throws Exception {
         int id = registrarClub(superToken, nombre, adminEmail, plantilla);
         darClaveComoPropia(adminEmail);
+        aceptarDocumentosLegales(id, adminEmail);
         return id;
+    }
+
+    /**
+     * Mientras el club no acepte la version vigente de Terminos y Politica, la API rechaza sus escrituras con 428
+     * (JwtTokenFilter). Estas pruebas tratan del aislamiento, no del flujo legal: se da por aceptado.
+     */
+    private void aceptarDocumentosLegales(int clubId, String adminEmail) {
+        LegalService.VERSIONES_VIGENTES.forEach((tipo, version) -> assertEquals(1, jdbc.update(
+                "INSERT INTO aceptaciones_legales (club_id, usuario_id, tipo, version, fecha) "
+                        + "VALUES (?, (SELECT id FROM usuarios WHERE email = ?), ?, ?, CURRENT_TIMESTAMP)",
+                clubId, adminEmail, tipo, version)));
     }
 
     /** Crea el club por la API y deja a su administrador tal como queda: obligado a cambiar la clave. */

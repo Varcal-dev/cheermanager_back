@@ -185,6 +185,7 @@ class ValidacionPersonasUsuariosTest {
         assertTrue(edicion(d).isEmpty());
         d.setEmail("correo-heredado-sin-formato"); // acciones rapidas reenvian el correo actual
         assertTrue(edicion(d).isEmpty());
+        d.setPassword("ClaveValida123"); // al crear la clave es obligatoria: aqui solo se prueba el formato del correo
         assertEquals(Set.of("email"), alta(d)); // pero al crear si se exige formato
     }
 

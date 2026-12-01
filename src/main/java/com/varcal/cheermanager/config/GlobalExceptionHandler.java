@@ -4,6 +4,7 @@ import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,10 +42,13 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, Object>> validacion(MethodArgumentNotValidException ex, HttpServletRequest req) {
+        // Todos los campos invalidos, ordenados por nombre: la validacion no garantiza ningun orden y asi el usuario ve
+        // de una vez todo lo que debe corregir. Con un solo error el mensaje es el de siempre ("campo: mensaje").
         String msg = ex.getBindingResult().getFieldErrors().stream()
                 .map(f -> f.getField() + ": " + f.getDefaultMessage())
-                .findFirst().orElse("Datos invalidos");
-        return body(HttpStatus.BAD_REQUEST, msg, req);
+                .distinct().sorted()
+                .collect(Collectors.joining("; "));
+        return body(HttpStatus.BAD_REQUEST, msg.isEmpty() ? "Datos invalidos" : msg, req);
     }
 
     @ExceptionHandler({ HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class })

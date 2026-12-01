@@ -40,6 +40,11 @@ public class ExportacionFuncionService {
         TABLAS.put("AUDITORIA", List.of("auditoria"));
         TABLAS.put("CONCILIACION_BANCARIA", List.of());
         TABLAS.put("MULTISEDE", List.of("sedes", "espacios", "asignaciones_espacio"));
+        // Roles propios del club. Los permisos asignados a cada rol viven en rol_permisos, que no tiene club_id y por eso
+        // este mecanismo no la exporta (solo salen los roles: nombre y descripcion).
+        TABLAS.put("ROLES_PERSONALIZADOS", List.of("roles"));
+        // Los dashboards avanzados se calculan a partir de otros modulos (pagos, asistencia...): sin datos propios.
+        TABLAS.put("DASHBOARDS_AVANZADOS", List.of());
     }
 
     private final JdbcTemplate jdbc;

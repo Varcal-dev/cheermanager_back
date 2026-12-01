@@ -134,7 +134,16 @@ class ConsentimientoServiceTest {
     @Test
     void exigenciaDeSaludSoloSeAplicaSiEstaActivada() {
         when(repo.existsByTitularIdAndTipoAndFechaRevocadoIsNull(10, Tipo.DATOS_SALUD)).thenReturn(false);
-        assertDoesNotThrow(() -> service.exigirConsentimientoSalud(10)); // desactivada
+        // Sin la exigencia global, la decide el club actual (por defecto desactivada): hace falta club en el contexto.
+        TenantContext.set(2);
+        try {
+            Club club = new Club();
+            club.setId(2);
+            when(clubes.findById(2)).thenReturn(Optional.of(club));
+            assertDoesNotThrow(() -> service.exigirConsentimientoSalud(10)); // desactivada
+        } finally {
+            TenantContext.clear();
+        }
 
         ConsentimientoService estricto = new ConsentimientoService(repo, personas, acudientes, vinculos, clubes, true);
         assertThrows(RuntimeException.class, () -> estricto.exigirConsentimientoSalud(10));
