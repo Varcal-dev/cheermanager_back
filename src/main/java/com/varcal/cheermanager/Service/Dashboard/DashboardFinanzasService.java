@@ -40,7 +40,7 @@ public class DashboardFinanzasService {
         LocalDate inicioMes = hoy.withDayOfMonth(1);
         LocalDate finMes = hoy.withDayOfMonth(hoy.lengthOfMonth());
 
-        dto.setRecaudoMesActual(pagoRepository.sumarMontoPagadoEnRango(inicioMes, finMes));
+        dto.setRecaudoMesActual(recaudado(inicioMes, finMes));
 
         List<Factura> facturas = facturaRepository.findByAnuladaFalse();
 
@@ -145,10 +145,16 @@ public class DashboardFinanzasService {
 
             TendenciaMensualDTO item = new TendenciaMensualDTO();
             item.setMes(inicio.format(FORMATO_MES));
-            item.setRecaudado(pagoRepository.sumarMontoPagadoEnRango(inicio, fin));
+            item.setRecaudado(recaudado(inicio, fin));
             tendencia.add(item);
         }
         return tendencia;
+    }
+
+    /** Pagos "Pagado" mas las ventas a compradores externos, que no generan pago. */
+    private BigDecimal recaudado(LocalDate desde, LocalDate hasta) {
+        return pagoRepository.sumarMontoPagadoEnRango(desde, hasta)
+                .add(ventaRepository.sumarExternasEnRango(desde, hasta));
     }
 
     private double redondear(double valor) {

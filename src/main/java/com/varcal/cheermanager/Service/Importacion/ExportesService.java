@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import com.varcal.cheermanager.Models.Funcionalidad.Auditoria;
+import com.varcal.cheermanager.Service.Caja.VentasExternas;
 import com.varcal.cheermanager.Service.Clubes.SuscripcionService;
 import com.varcal.cheermanager.Service.Funcionalidad.AuditoriaService;
 import com.varcal.cheermanager.Service.Reportes.ReportesService;
@@ -128,6 +129,24 @@ public class ExportesService {
             + "FROM cierres_caja c WHERE c.club_id = :club AND c.fecha BETWEEN :desde AND :hasta "
             + "ORDER BY c.fecha, c.revision";
 
+    /**
+     * Una fila por venta (tambien las anuladas). pagado_factura solo se llena cuando la factura es la que creo esa
+     * venta (misma marca que VentaService.esFacturaPropia): queda vacio en las ventas a externos y en las antiguas
+     * cargadas a una factura ajena, cuyos pagos no son de la venta.
+     */
+    private static final String SQL_VENTAS = "SELECT v.fecha, v.id, "
+            + "CASE WHEN v.persona_id IS NULL THEN 'Externo' ELSE 'Del club' END, "
+            + "CASE WHEN v.persona_id IS NULL THEN v.nombre_comprador_externo "
+            + "ELSE CONCAT(per.nombre, ' ', per.apellidos) END, "
+            + "v.metodo_pago, v.total, f.numero_factura, "
+            + "CASE WHEN f.concepto = 'TIENDA' AND f.descripcion LIKE CONCAT('Venta de tienda #', v.id, ' (%') "
+            + "THEN COALESCE((SELECT SUM(p.monto) FROM pagos p "
+            + "WHERE p.factura_id = f.id AND p.club_id = v.club_id AND p.estado = 'Pagado'), 0) END, "
+            + "v.anulada, v.motivo_anulacion "
+            + "FROM ventas v LEFT JOIN personas per ON per.id = v.persona_id AND per.club_id = v.club_id "
+            + "LEFT JOIN facturas f ON f.id = v.factura_id AND f.club_id = v.club_id "
+            + "WHERE v.club_id = :club AND v.fecha BETWEEN :desde AND :hasta ORDER BY v.fecha, v.id";
+
     private static final String SQL_ASISTENCIA = "SELECT a.fecha, per.numero_documento, per.nombre, per.apellidos, "
             + "COALESCE(dia.dia, ''), h.hora_inicio, h.hora_fin, ea.estado "
             + "FROM asistencias a JOIN deportistas d ON d.id = a.deportista_id JOIN personas per ON per.id = d.persona_id "
@@ -182,6 +201,23 @@ public class ExportesService {
         return simple("cierres_caja", SQL_CAJA, desde, hasta,
                 List.of("fecha", "estado", "revision", "total_pagado", "efectivo_esperado", "efectivo_contado",
                         "diferencia", "nota", "cerrado_en", "motivo_reapertura"));
+    }
+
+    @SuppressWarnings("unchecked")
+    public byte[] ventas(LocalDate desde, LocalDate hasta) {
+        ReportesService.Rango r = ReportesService.rango(desde, hasta, SuscripcionService.hoy());
+        // Catalogo global de metodos de pago (no es una tabla de club).
+        List<String> catalogo = em.createNativeQuery("SELECT metodo FROM metodos_pago ORDER BY id").getResultList();
+        List<List<String>> filas = new ArrayList<>();
+        filas.add(List.of("fecha", "venta", "tipo_comprador", "comprador", "metodo_pago", "total", "numero_factura",
+                "pagado_factura", "anulada", "motivo_anulacion"));
+        for (Object[] x : consultaRango(SQL_VENTAS, r)) {
+            filas.add(List.of(txt(fecha(x[0])), txt(x[1]), txt(x[2]), txt(x[3]),
+                    VentasExternas.metodo((String) x[4], catalogo), num(dec(x[5])), txt(x[6]),
+                    x[7] == null ? "" : num(dec(x[7])), bool(x[8]) ? "Si" : "No", txt(x[9])));
+        }
+        registrar("ventas", filas.size() - 1, r);
+        return CsvUtil.escribir(filas);
     }
 
     public byte[] asistencia(LocalDate desde, LocalDate hasta) {

@@ -47,16 +47,22 @@ public class MundoFinanciero {
     public final List<String> bitacora = new ArrayList<>();
     public PersonaRepository personaRepository;
     public final PagoService pagoService;
+    /** Caja falsa compartida: cerrar un dia es agregarlo a diasCerrados. */
+    public final CajaService cajaService = new CajaFalsa(diasCerrados);
     private int seqFactura = 1;
     private int seqPago = 1;
 
     /** CajaService falso: rechaza los dias marcados como cerrados (mismo mensaje de error del real no importa). */
     static class CajaFalsa extends CajaService {
         final Set<LocalDate> cerrados;
-        CajaFalsa(Set<LocalDate> cerrados) { super(null, null, null); this.cerrados = cerrados; }
+        CajaFalsa(Set<LocalDate> cerrados) { super(null, null, null, null, null); this.cerrados = cerrados; }
         @Override
         public void exigirDiaAbierto(LocalDate fecha) {
             if (cerrados.contains(fecha)) throw new IllegalStateException("La caja del " + fecha + " esta cerrada");
+        }
+        @Override
+        public void exigirDiaAbiertoParaVenta(LocalDate fecha) {
+            exigirDiaAbierto(fecha);
         }
     }
 
@@ -97,8 +103,10 @@ public class MundoFinanciero {
                 .on("findAll", a -> new ArrayList<>(pagos))
                 .on("buscarFacturaId", a -> pagos.stream().filter(p -> p.getId().equals(a[0])).findFirst()
                         .map(p -> p.getFactura().getId()))
-                .on("findByFacturaId", a -> pagos.stream()
-                        .filter(p -> p.getFactura().getId().equals(a[0])).toList())
+                .on("findByFacturaId", a -> {
+                    bitacora.add("leer pagos de factura " + a[0]);
+                    return pagos.stream().filter(p -> p.getFactura().getId().equals(a[0])).toList();
+                })
                 .on("findByClaveIdempotencia", a -> pagos.stream()
                         .filter(p -> a[0] != null && a[0].equals(p.getClaveIdempotencia())).findFirst())
                 .on("sumarMontoPagadoPorFactura", a -> pagadoDe((Integer) a[0]))
@@ -142,7 +150,7 @@ public class MundoFinanciero {
         Fakes.inyectar(pagoService, "facturaRepository", facturaRepoProxy);
         Fakes.inyectar(pagoService, "tipoPagoRepository", Fakes.proxy(TipoPagoRepository.class, tipoRepo));
         Fakes.inyectar(pagoService, "metodoPagoRepository", Fakes.proxy(MetodoPagoRepository.class, metodoRepo));
-        Fakes.inyectar(pagoService, "cajaService", new CajaFalsa(diasCerrados));
+        Fakes.inyectar(pagoService, "cajaService", cajaService);
     }
 
     private Optional<Factura> buscarFactura(Integer id) {
