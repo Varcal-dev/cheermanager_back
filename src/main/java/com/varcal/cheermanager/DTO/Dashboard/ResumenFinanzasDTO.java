@@ -21,12 +21,15 @@ public class ResumenFinanzasDTO {
 
     private List<TendenciaMensualDTO> tendenciaUltimos6Meses;
 
+    /** Morosidad de un plan a hoy, sobre sus facturas vigentes. En mora = vencida y con saldo. */
     @Data
     public static class MorosidadPorPlanDTO {
         private String nombrePlan; // "Sin plan asociado" para facturas manuales sin inscripción
         private long totalFacturas;
-        private long facturasConSaldoPendiente;
-        private Double porcentajeMorosidad; // null si el plan no tiene facturas todavía
+        private long facturasVencidas; // vencimiento ya pasado, pagadas o no
+        private long facturasEnMora; // vencidas con saldo
+        private Double porcentajeSobreTotal; // en mora / todas
+        private Double porcentajeSobreVencidas; // en mora / ya vencidas; null si ninguna ha vencido
     }
 
     @Data
