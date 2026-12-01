@@ -130,14 +130,15 @@ public class ExportesService {
             + "ORDER BY c.fecha, c.revision";
 
     /**
-     * Una fila por venta (tambien las anuladas). pagado_factura solo se llena cuando la factura es la que creo esa
-     * venta (misma marca que VentaService.esFacturaPropia): queda vacio en las ventas a externos y en las antiguas
+     * Una fila por venta (tambien las anuladas). Es externa si guardo el nombre del comprador externo (aunque hoy
+     * tenga ficha de persona). pagado_factura solo se llena cuando la factura es la que creo esa venta (misma marca
+     * que VentaService.esFacturaPropia): queda vacio en las ventas antiguas a externos (sin factura) y en las
      * cargadas a una factura ajena, cuyos pagos no son de la venta.
      */
     private static final String SQL_VENTAS = "SELECT v.fecha, v.id, "
-            + "CASE WHEN v.persona_id IS NULL THEN 'Externo' ELSE 'Del club' END, "
-            + "CASE WHEN v.persona_id IS NULL THEN v.nombre_comprador_externo "
-            + "ELSE CONCAT(per.nombre, ' ', per.apellidos) END, "
+            + "CASE WHEN v.persona_id IS NULL OR v.nombre_comprador_externo IS NOT NULL "
+            + "THEN 'Externo' ELSE 'Del club' END, "
+            + "COALESCE(v.nombre_comprador_externo, CONCAT(per.nombre, ' ', per.apellidos)), "
             + "v.metodo_pago, v.total, f.numero_factura, "
             + "CASE WHEN f.concepto = 'TIENDA' AND f.descripcion LIKE CONCAT('Venta de tienda #', v.id, ' (%') "
             + "THEN COALESCE((SELECT SUM(p.monto) FROM pagos p "

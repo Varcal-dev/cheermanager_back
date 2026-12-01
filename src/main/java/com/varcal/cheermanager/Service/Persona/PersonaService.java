@@ -64,6 +64,9 @@ public class PersonaService {
     private PersonaRepository personaRepository;
 
     @Autowired
+    private VinculosPersonaService vinculos;
+
+    @Autowired
     private DeportistaRepository deportistaRepository;
 
     @Autowired
@@ -262,11 +265,15 @@ public class PersonaService {
         // Plan del club: no se pueden registrar mas deportistas activos de los que permite (V11).
         suscripcionService.exigirCupoDeportista();
 
-        // Validar documento único
-        validarDocumentoEnRegistro(deportistaDTO.getNumeroDocumento());
+        // Documento unico. Excepcion: si ya existe una ficha sin vinculo con el club (por ejemplo, quien compro en la
+        // tienda como externo), esa misma ficha pasa a ser la del deportista y se actualiza con estos datos.
+        Persona persona = vinculos.sinVinculo(deportistaDTO.getNumeroDocumento()).orElse(null);
+        if (persona == null) {
+            validarDocumentoEnRegistro(deportistaDTO.getNumeroDocumento());
+            persona = new Persona();
+        }
 
         // Registrar la persona
-        Persona persona = new Persona();
         persona.setNombre(deportistaDTO.getNombre());
         persona.setApellidos(deportistaDTO.getApellidos());
         persona.setNumeroDocumento(deportistaDTO.getNumeroDocumento());
@@ -665,6 +672,15 @@ public class PersonaService {
     public ValidarDocumentoDTO validarDocumentoUnico(String numeroDocumento) {
         if (numeroDocumento == null || numeroDocumento.trim().isEmpty()) {
             return new ValidarDocumentoDTO(false, "El número de documento no puede estar vacío");
+        }
+
+        java.util.Optional<Persona> suelta = vinculos.sinVinculo(numeroDocumento);
+        if (suelta.isPresent()) {
+            // Se dice a nombre de quien esta: si el documento se escribio mal, aqui se nota antes de guardar.
+            return new ValidarDocumentoDTO(true, "El documento " + numeroDocumento + " ya tiene una ficha sin"
+                    + " inscripción a nombre de " + suelta.get().getNombre() + " " + suelta.get().getApellidos()
+                    + " (por ejemplo, de una compra en la tienda). Si es la misma persona, al registrar se usará esa"
+                    + " ficha con los datos de este formulario");
         }
 
         java.util.Optional<Persona> persona = personaRepository.findByNumeroDocumento(numeroDocumento);
