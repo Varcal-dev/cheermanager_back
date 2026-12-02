@@ -116,7 +116,7 @@ public final class RolesPlantilla {
             "gestionar_recordatorios_mora", "modificar_convenio", "modificar_descuento", "modificar_factura",
             "modificar_pago", "modificar_plan_pago", "modificar_venta", "registrar_pago", "registrar_venta",
             "ver_auditoria_descuentos_convenios", "ver_auditoria_financiera", "ver_convenio", "ver_dash_eventos",
-            "ver_dash_finanzas", "ver_dash_tienda", "ver_tesoreria", "gestionar_cuentas", "ver_dashboard", "ver_descuento", "ver_evento", "ver_factura",
+            "ver_dash_finanzas", "ver_dash_tienda", "ver_tesoreria", "gestionar_cuentas", "registrar_egreso", "anular_movimiento", "ver_dashboard", "ver_descuento", "ver_evento", "ver_factura",
             "ver_mi_perfil", "ver_notificacion", "ver_pago", "ver_permisos", "ver_plan_pago", "ver_producto",
             "ver_venta", "ver_caja", "cerrar_caja", "conciliar_pagos");
 

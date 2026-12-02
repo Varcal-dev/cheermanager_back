@@ -50,20 +50,24 @@ public class MundoFinanciero {
     /** Caja falsa compartida: cerrar un dia es agregarlo a diasCerrados. */
     public final CajaService cajaService = new CajaFalsa(diasCerrados);
     /** Tesoreria real en memoria (F1 1.1): cada pago Pagado deja un movimiento en la cuenta de su metodo. */
-    public final TesoreriaFalsa tesoreria = new TesoreriaFalsa(true);
+    public final TesoreriaFalsa tesoreria = new TesoreriaFalsa(true, new CajaFalsa(diasCerrados));
     private int seqFactura = 1;
     private int seqPago = 1;
 
     /** CajaService falso: rechaza los dias marcados como cerrados (mismo mensaje de error del real no importa). */
-    static class CajaFalsa extends CajaService {
+    public static class CajaFalsa extends CajaService {
         final Set<LocalDate> cerrados;
-        CajaFalsa(Set<LocalDate> cerrados) { super(null, null, null, null, null); this.cerrados = cerrados; }
+        public CajaFalsa(Set<LocalDate> cerrados) { super(null, null, null, null, null, null); this.cerrados = cerrados; }
         @Override
         public void exigirDiaAbierto(LocalDate fecha) {
             if (cerrados.contains(fecha)) throw new IllegalStateException("La caja del " + fecha + " esta cerrada");
         }
         @Override
         public void exigirDiaAbiertoParaVenta(LocalDate fecha) {
+            exigirDiaAbierto(fecha);
+        }
+        @Override
+        public void exigirDiaAbiertoParaMovimiento(LocalDate fecha) {
             exigirDiaAbierto(fecha);
         }
     }

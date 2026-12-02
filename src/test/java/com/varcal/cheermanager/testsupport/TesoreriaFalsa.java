@@ -29,6 +29,10 @@ public final class TesoreriaFalsa {
     private int seq = 1;
 
     public TesoreriaFalsa(boolean sembrar) {
+        this(sembrar, new MundoFinanciero.CajaFalsa(new java.util.HashSet<>()));
+    }
+
+    public TesoreriaFalsa(boolean sembrar, com.varcal.cheermanager.Service.Caja.CajaService caja) {
         for (Object[] m : new Object[][] { { 1, "Efectivo" }, { 2, "Transferencia bancaria" }, { 3, "Tarjeta" } }) {
             MetodoPago mp = new MetodoPago();
             mp.setId((Integer) m[0]);
@@ -48,8 +52,9 @@ public final class TesoreriaFalsa {
                 .on("findByCuentaId", a -> mapeos.stream().filter(m -> m.getCuentaId().equals(a[0])).toList()));
         var movRepo = Fakes.proxy(MovimientoDineroRepository.class, new Repo()
                 .on("save", a -> { MovimientoDinero m = (MovimientoDinero) a[0]; if (m.getId() == null) { m.setId(seq++); movimientos.add(m); } return m; })
+                .on("findById", a -> movimientos.stream().filter(m -> m.getId().equals(a[0])).findFirst())
                 .on("findByOrigenTipoAndOrigenId", a -> movimientos.stream()
-                        .filter(m -> m.getOrigenTipo().equals(a[0]) && m.getOrigenId().equals(a[1])).findFirst())
+                        .filter(m -> m.getOrigenTipo().equals(a[0]) && a[1].equals(m.getOrigenId())).findFirst())
                 .on("netoPorCuenta", a -> {
                     List<Object[]> filas = new ArrayList<>();
                     for (CuentaDinero c : cuentas) {
@@ -68,7 +73,7 @@ public final class TesoreriaFalsa {
                 .on("findAll", a -> metodos)
                 .on("findById", a -> metodos.stream().filter(m -> m.getId().equals(a[0])).findFirst())
                 .on("existsById", a -> metodos.stream().anyMatch(m -> m.getId().equals(a[0]))));
-        servicio = new TesoreriaService(cuentaRepo, mapeoRepo, movRepo, metodoRepo);
+        servicio = new TesoreriaService(cuentaRepo, mapeoRepo, movRepo, metodoRepo, caja);
         if (sembrar) servicio.sembrarCuentasPorDefecto();
     }
 
@@ -77,6 +82,6 @@ public final class TesoreriaFalsa {
     }
 
     public Optional<MovimientoDinero> movimientoDe(String origen, Integer id) {
-        return movimientos.stream().filter(m -> m.getOrigenTipo().equals(origen) && m.getOrigenId().equals(id)).findFirst();
+        return movimientos.stream().filter(m -> m.getOrigenTipo().equals(origen) && id.equals(m.getOrigenId())).findFirst();
     }
 }

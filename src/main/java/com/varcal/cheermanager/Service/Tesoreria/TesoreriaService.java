@@ -17,6 +17,8 @@ import com.varcal.cheermanager.Models.Financiero.MetodoPago;
 import com.varcal.cheermanager.Models.Tesoreria.CuentaDinero;
 import com.varcal.cheermanager.Models.Tesoreria.MetodoPagoCuenta;
 import com.varcal.cheermanager.Models.Tesoreria.MovimientoDinero;
+import com.varcal.cheermanager.Service.Caja.CajaService;
+import com.varcal.cheermanager.Service.Clubes.SuscripcionService;
 import com.varcal.cheermanager.Service.Financiero.FacturaService;
 import com.varcal.cheermanager.repository.Financiero.MetodoPagoRepository;
 import com.varcal.cheermanager.repository.Tesoreria.CuentaDineroRepository;
@@ -36,10 +38,26 @@ public class TesoreriaService {
     private static final Set<String> TIPOS = Set.of(CuentaDinero.EFECTIVO, CuentaDinero.BANCO, CuentaDinero.OTRO);
 
     public record CuentaDTO(Integer id, String nombre, String tipo, BigDecimal saldoInicial, boolean activa,
-                            BigDecimal saldo) {
+                            BigDecimal saldo, LocalDate fechaCorte) {
     }
 
-    public record CuentaRequest(String nombre, String tipo, BigDecimal saldoInicial, Boolean activa) {
+    public record CuentaRequest(String nombre, String tipo, BigDecimal saldoInicial, Boolean activa,
+                                LocalDate fechaCorte) {
+        public CuentaRequest(String nombre, String tipo, BigDecimal saldoInicial, Boolean activa) {
+            this(nombre, tipo, saldoInicial, activa, null);
+        }
+    }
+
+    public record EgresoRequest(Integer cuentaId, BigDecimal monto, LocalDate fecha, String concepto,
+                                String referencia) {
+    }
+
+    public record TrasladoRequest(Integer cuentaOrigenId, Integer cuentaDestinoId, BigDecimal monto, LocalDate fecha,
+                                  String concepto) {
+    }
+
+    /** Lo que quedo registrado/anulado y un aviso (p. ej. saldo negativo) que la pantalla muestra. */
+    public record Resultado(List<MovimientoDTO> movimientos, String aviso) {
     }
 
     public record MapeoDTO(Integer metodoPagoId, String metodo, Integer cuentaId, String cuentaNombre) {
@@ -47,16 +65,19 @@ public class TesoreriaService {
 
     public record MovimientoDTO(Integer id, Integer cuentaId, String cuentaNombre, String tipo, BigDecimal monto,
                                 LocalDate fecha, String concepto, String origenTipo, Integer origenId,
-                                boolean anulado) {
+                                boolean anulado, String clase, String referencia, String motivoAnulacion,
+                                Integer enlaceId) {
     }
 
     private final CuentaDineroRepository cuentas;
     private final MetodoPagoCuentaRepository mapeos;
     private final MovimientoDineroRepository movimientos;
     private final MetodoPagoRepository metodos;
+    private final CajaService caja;
 
     public TesoreriaService(CuentaDineroRepository cuentas, MetodoPagoCuentaRepository mapeos,
-                            MovimientoDineroRepository movimientos, MetodoPagoRepository metodos) {
+                            MovimientoDineroRepository movimientos, MetodoPagoRepository metodos, CajaService caja) {
+        this.caja = caja;
         this.cuentas = cuentas;
         this.mapeos = mapeos;
         this.movimientos = movimientos;
@@ -77,7 +98,7 @@ public class TesoreriaService {
     private static CuentaDTO aDto(CuentaDinero c, BigDecimal neto) {
         BigDecimal inicial = c.getSaldoInicial() == null ? BigDecimal.ZERO : c.getSaldoInicial();
         return new CuentaDTO(c.getId(), c.getNombre(), c.getTipo(), inicial, Boolean.TRUE.equals(c.getActiva()),
-                inicial.add(neto == null ? BigDecimal.ZERO : neto));
+                inicial.add(neto == null ? BigDecimal.ZERO : neto), c.getFechaCorte());
     }
 
     @Transactional
@@ -122,6 +143,7 @@ public class TesoreriaService {
         c.setNombre(nombre);
         c.setTipo(tipo);
         c.setSaldoInicial(inicial);
+        c.setFechaCorte(req.fechaCorte());
         if (nueva) {
             c.setActiva(req.activa() == null || req.activa());
         } else if (req.activa() != null) {
@@ -235,9 +257,162 @@ public class TesoreriaService {
         var page = movimientos.buscar(cuentaId, d, h, PageRequest.of(Math.max(pagina, 0), size));
         Map<Integer, String> nombres = new HashMap<>();
         cuentas.findAll().forEach(c -> nombres.put(c.getId(), c.getNombre()));
-        return PaginaDTO.de(page, lista -> lista.stream().map(m -> new MovimientoDTO(m.getId(), m.getCuentaId(),
-                nombres.get(m.getCuentaId()), m.getTipo(), m.getMonto(), m.getFecha(), m.getConcepto(),
-                m.getOrigenTipo(), m.getOrigenId(), Boolean.TRUE.equals(m.getAnulado()))).toList());
+        return PaginaDTO.de(page, lista -> lista.stream().map(m -> aDto(m, nombres.get(m.getCuentaId()))).toList());
+    }
+
+    private static MovimientoDTO aDto(MovimientoDinero m, String cuentaNombre) {
+        return new MovimientoDTO(m.getId(), m.getCuentaId(), cuentaNombre, m.getTipo(), m.getMonto(), m.getFecha(),
+                m.getConcepto(), m.getOrigenTipo(), m.getOrigenId(), Boolean.TRUE.equals(m.getAnulado()),
+                m.getClase(), m.getReferencia(), m.getMotivoAnulacion(), m.getEnlaceId());
+    }
+
+    // ---------------- Egresos y traslados (1.2) ----------------
+
+    /** Salida manual de dinero de una cuenta. Permite dejar la cuenta en negativo, avisando. */
+    @Transactional
+    public Resultado registrarEgreso(EgresoRequest req) {
+        if (req == null) throw new IllegalArgumentException("Faltan los datos del egreso");
+        CuentaDinero cuenta = cuentaActiva(req.cuentaId());
+        BigDecimal monto = montoValido(req.monto());
+        LocalDate fecha = fechaValida(req.fecha(), cuenta);
+        String concepto = conceptoValido(req.concepto());
+        exigirDiaAbierto(fecha, cuenta);
+        MovimientoDinero m = nuevoManual(cuenta, MovimientoDinero.EGRESO, monto, fecha, concepto,
+                MovimientoDinero.CLASE_EGRESO, MovimientoDinero.ORIGEN_EGRESO);
+        m.setReferencia(recortar(req.referencia(), 100));
+        m = movimientos.save(m);
+        return new Resultado(List.of(aDto(m, cuenta.getNombre())), avisoSaldoNegativo(cuenta.getId()));
+    }
+
+    /** Traslado entre dos cuentas del club: dos movimientos enlazados que no cuentan como ingreso ni gasto. */
+    @Transactional
+    public Resultado registrarTraslado(TrasladoRequest req) {
+        if (req == null) throw new IllegalArgumentException("Faltan los datos del traslado");
+        CuentaDinero origen = cuentaActiva(req.cuentaOrigenId());
+        CuentaDinero destino = cuentaActiva(req.cuentaDestinoId());
+        if (origen.getId().equals(destino.getId())) {
+            throw new IllegalArgumentException("La cuenta de origen y la de destino deben ser distintas");
+        }
+        BigDecimal monto = montoValido(req.monto());
+        LocalDate fecha = fechaValida(req.fecha(), origen);
+        fechaValida(req.fecha(), destino);
+        String concepto = conceptoValido(req.concepto());
+        exigirDiaAbierto(fecha, origen);
+        exigirDiaAbierto(fecha, destino);
+        String texto = concepto.length() > 170 ? concepto.substring(0, 170) : concepto;
+        MovimientoDinero sale = movimientos.save(nuevoManual(origen, MovimientoDinero.EGRESO, monto, fecha,
+                "Traslado a " + destino.getNombre() + ": " + texto, MovimientoDinero.CLASE_TRASLADO,
+                MovimientoDinero.ORIGEN_TRASLADO));
+        MovimientoDinero entra = nuevoManual(destino, MovimientoDinero.INGRESO, monto, fecha,
+                "Traslado desde " + origen.getNombre() + ": " + texto, MovimientoDinero.CLASE_TRASLADO,
+                MovimientoDinero.ORIGEN_TRASLADO);
+        entra.setEnlaceId(sale.getId());
+        entra = movimientos.save(entra);
+        sale.setEnlaceId(entra.getId());
+        sale = movimientos.save(sale);
+        return new Resultado(List.of(aDto(sale, origen.getNombre()), aDto(entra, destino.getNombre())),
+                avisoSaldoNegativo(origen.getId()));
+    }
+
+    /**
+     * Anula un egreso o un traslado (los dos movimientos), con motivo. Los cobros se anulan desde su pago o abono.
+     * Si el movimiento toca una cuenta de efectivo y la caja de ese dia esta cerrada, hay que reabrirla antes.
+     */
+    @Transactional
+    public Resultado anularMovimiento(Integer id, String motivo) {
+        String m = FacturaService.validarMotivo(motivo);
+        MovimientoDinero mov = id == null ? null : movimientos.findById(id).orElse(null);
+        if (mov == null) throw new IllegalArgumentException("Movimiento no encontrado");
+        if (MovimientoDinero.CLASE_COBRO.equals(mov.getClase())) {
+            throw new IllegalArgumentException("Un cobro se anula desde su pago o su abono de viaje, no desde aquí");
+        }
+        if (Boolean.TRUE.equals(mov.getAnulado())) throw new IllegalArgumentException("El movimiento ya está anulado");
+        MovimientoDinero hermano = mov.getEnlaceId() == null ? null : movimientos.findById(mov.getEnlaceId()).orElse(null);
+        Map<Integer, String> nombres = new HashMap<>();
+        cuentas.findAll().forEach(c -> nombres.put(c.getId(), c.getNombre()));
+        List<MovimientoDinero> patas = new java.util.ArrayList<>();
+        patas.add(mov);
+        if (hermano != null && !Boolean.TRUE.equals(hermano.getAnulado())) patas.add(hermano);
+        for (MovimientoDinero p : patas) {
+            cuentas.findById(p.getCuentaId()).ifPresent(c -> exigirDiaAbierto(p.getFecha(), c));
+        }
+        List<MovimientoDTO> salida = new java.util.ArrayList<>();
+        for (MovimientoDinero p : patas) {
+            p.setAnulado(Boolean.TRUE);
+            p.setAnuladoEn(LocalDateTime.now());
+            p.setMotivoAnulacion(m);
+            p.setAnuladoPor(FacturaService.usuarioActualId());
+            movimientos.save(p);
+            salida.add(aDto(p, nombres.get(p.getCuentaId())));
+        }
+        return new Resultado(salida, null);
+    }
+
+    private CuentaDinero cuentaActiva(Integer id) {
+        if (id == null) throw new IllegalArgumentException("Elige la cuenta");
+        CuentaDinero c = cuentas.findById(id).orElseThrow(() -> new IllegalArgumentException("Cuenta no encontrada"));
+        if (!Boolean.TRUE.equals(c.getActiva())) {
+            throw new IllegalArgumentException("La cuenta «" + c.getNombre() + "» está desactivada");
+        }
+        return c;
+    }
+
+    private static BigDecimal montoValido(BigDecimal monto) {
+        if (monto == null || monto.signum() <= 0 || monto.scale() > 2 || monto.precision() - monto.scale() > 12) {
+            throw new IllegalArgumentException("El monto debe ser mayor a cero, con máximo 2 decimales");
+        }
+        return monto;
+    }
+
+    private static LocalDate fechaValida(LocalDate fecha, CuentaDinero cuenta) {
+        if (fecha == null) throw new IllegalArgumentException("La fecha es obligatoria");
+        if (fecha.isAfter(SuscripcionService.hoy())) throw new IllegalArgumentException("La fecha no puede ser futura");
+        if (cuenta.getFechaCorte() != null && fecha.isBefore(cuenta.getFechaCorte())) {
+            throw new IllegalArgumentException("La cuenta «" + cuenta.getNombre() + "» lleva saldo desde el "
+                    + cuenta.getFechaCorte() + ": no admite movimientos anteriores");
+        }
+        return fecha;
+    }
+
+    private static String conceptoValido(String concepto) {
+        String c = concepto == null ? "" : concepto.trim();
+        if (c.length() < 3 || c.length() > 200) {
+            throw new IllegalArgumentException("El concepto es obligatorio (entre 3 y 200 caracteres)");
+        }
+        return c;
+    }
+
+    private static String recortar(String s, int max) {
+        String t = s == null ? "" : s.trim();
+        if (t.isEmpty()) return null;
+        return t.length() > max ? t.substring(0, max) : t;
+    }
+
+    /** Una cuenta de efectivo entra al cierre de caja del dia: con el dia cerrado no se toca. */
+    private void exigirDiaAbierto(LocalDate fecha, CuentaDinero cuenta) {
+        if (CuentaDinero.EFECTIVO.equals(cuenta.getTipo())) caja.exigirDiaAbiertoParaMovimiento(fecha);
+    }
+
+    private MovimientoDinero nuevoManual(CuentaDinero cuenta, String tipo, BigDecimal monto, LocalDate fecha,
+                                         String concepto, String clase, String origenTipo) {
+        MovimientoDinero m = new MovimientoDinero();
+        m.setCuentaId(cuenta.getId());
+        m.setTipo(tipo);
+        m.setMonto(monto);
+        m.setFecha(fecha);
+        m.setConcepto(concepto.length() > 200 ? concepto.substring(0, 200) : concepto);
+        m.setClase(clase);
+        m.setOrigenTipo(origenTipo);
+        m.setOrigenId(null);
+        m.setUsuarioId(FacturaService.usuarioActualId());
+        m.setCreadoEn(LocalDateTime.now());
+        return m;
+    }
+
+    private String avisoSaldoNegativo(Integer cuentaId) {
+        return listarCuentas().stream().filter(c -> c.id().equals(cuentaId) && c.saldo().signum() < 0).findFirst()
+                .map(c -> "La cuenta «" + c.nombre() + "» queda con saldo negativo (" + c.saldo().toPlainString() + ")")
+                .orElse(null);
     }
 
     // ---------------- Club nuevo ----------------

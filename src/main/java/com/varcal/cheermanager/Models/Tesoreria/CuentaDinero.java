@@ -43,6 +43,10 @@ public class CuentaDinero {
     @Column(name = "activa", nullable = false)
     private Boolean activa = Boolean.TRUE;
 
+    /** Desde cuando la cuenta lleva saldo: no se aceptan movimientos manuales anteriores. Null = sin limite. */
+    @Column(name = "fecha_corte")
+    private java.time.LocalDate fechaCorte;
+
     @Column(name = "creada_en")
     private LocalDateTime creadaEn;
 }
