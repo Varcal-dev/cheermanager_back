@@ -24,6 +24,11 @@ import lombok.NoArgsConstructor;
 public class MovimientoDinero {
     public static final String INGRESO = "INGRESO";
     public static final String EGRESO = "EGRESO";
+    public static final String CLASE_COBRO = "COBRO";
+    public static final String CLASE_EGRESO = "EGRESO";
+    public static final String CLASE_TRASLADO = "TRASLADO";
+    public static final String ORIGEN_EGRESO = "EGRESO";
+    public static final String ORIGEN_TRASLADO = "TRASLADO";
     public static final String ORIGEN_PAGO = "PAGO";
     public static final String ORIGEN_VIAJE_ABONO = "VIAJE_ABONO";
 
@@ -54,8 +59,26 @@ public class MovimientoDinero {
     @Column(name = "origen_tipo", nullable = false, length = 20)
     private String origenTipo;
 
-    @Column(name = "origen_id", nullable = false)
+    /** Id del cobro de origen; null en egresos y traslados (no tienen origen externo). */
+    @Column(name = "origen_id")
     private Integer origenId;
+
+    /** COBRO (pagos y abonos), EGRESO (salida manual) o TRASLADO (entre cuentas del club). */
+    @Column(name = "clase", nullable = false, length = 10)
+    private String clase = CLASE_COBRO;
+
+    /** En un traslado, el id del movimiento hermano (la otra pata). */
+    @Column(name = "enlace_id")
+    private Integer enlaceId;
+
+    @Column(name = "referencia", length = 100)
+    private String referencia;
+
+    @Column(name = "motivo_anulacion", length = 300)
+    private String motivoAnulacion;
+
+    @Column(name = "anulado_por")
+    private Integer anuladoPor;
 
     @Column(name = "anulado", nullable = false)
     private Boolean anulado = Boolean.FALSE;

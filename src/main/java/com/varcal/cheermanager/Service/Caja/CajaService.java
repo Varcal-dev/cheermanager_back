@@ -24,6 +24,7 @@ import com.varcal.cheermanager.repository.Financiero.CierreCajaRepository;
 import com.varcal.cheermanager.repository.Financiero.MetodoPagoRepository;
 import com.varcal.cheermanager.repository.Financiero.PagoRepository;
 import com.varcal.cheermanager.repository.Inventario.VentaRepository;
+import com.varcal.cheermanager.repository.Tesoreria.MovimientoDineroRepository;
 
 /**
  * Caja diaria: resumen de lo recaudado, cierre con conteo de efectivo y reapertura con motivo.
@@ -47,7 +48,8 @@ public class CajaService {
             long pendientes, BigDecimal totalPendiente, long anulados, BigDecimal totalAnulado,
             BigDecimal efectivoContado, BigDecimal diferencia, String nota, String cerradoPor, LocalDateTime cerradoEn,
             String reabiertoPor, LocalDateTime reabiertoEn, String motivoReapertura, boolean desfaseConCierre,
-            BigDecimal externasFueraDelCierre, BigDecimal efectivoFueraDelCierre) {
+            BigDecimal externasFueraDelCierre, BigDecimal efectivoFueraDelCierre,
+            BigDecimal egresosEfectivo, BigDecimal trasladosEfectivo) {
     }
 
     public record CierreResumen(LocalDate fecha, String estado, Integer revision, BigDecimal totalPagado,
@@ -61,9 +63,11 @@ public class CajaService {
     private final UserRepository usuarios;
     private final VentaRepository ventas;
     private final MetodoPagoRepository metodos;
+    private final MovimientoDineroRepository movimientos;
 
     public CajaService(PagoRepository pagos, CierreCajaRepository cierres, UserRepository usuarios,
-            VentaRepository ventas, MetodoPagoRepository metodos) {
+            VentaRepository ventas, MetodoPagoRepository metodos, MovimientoDineroRepository movimientos) {
+        this.movimientos = movimientos;
         this.pagos = pagos;
         this.cierres = cierres;
         this.usuarios = usuarios;
@@ -83,6 +87,12 @@ public class CajaService {
     @Transactional(readOnly = true)
     public void exigirDiaAbiertoParaVenta(LocalDate fecha) {
         exigirAbierto(fecha, "registrar o anular ventas a externos de esa fecha");
+    }
+
+    /** Igual que exigirDiaAbierto, para los egresos y traslados de cuentas de efectivo (Tesoreria, F1 1.2). */
+    @Transactional(readOnly = true)
+    public void exigirDiaAbiertoParaMovimiento(LocalDate fecha) {
+        exigirAbierto(fecha, "registrar o anular egresos y traslados de efectivo de esa fecha");
     }
 
     private void exigirAbierto(LocalDate fecha, String para) {
@@ -171,8 +181,18 @@ public class CajaService {
             totalAnulado = totalAnulado.add(dec(ventasAnuladas[1]));
         }
 
+        // F1 1.2: lo que salio de la caja (egresos) y lo que se traslado de o hacia cuentas de efectivo ese dia.
+        BigDecimal egresosEfectivo = BigDecimal.ZERO;
+        BigDecimal trasladosEfectivo = BigDecimal.ZERO;
+        for (Object[] f : movimientos.netoManualEfectivo(fecha)) {
+            if ("EGRESO".equals(f[0])) {
+                egresosEfectivo = dec(f[1]).negate(); // el neto es negativo: se muestra como valor que salio
+            } else {
+                trasladosEfectivo = dec(f[1]);
+            }
+        }
         BigDecimal total = suma(porMetodo);
-        BigDecimal esperado = efectivo(porMetodo);
+        BigDecimal esperado = efectivo(porMetodo).subtract(egresosEfectivo).add(trasladosEfectivo);
         String estado = c == null ? ABIERTA : c.getEstado();
         boolean desfase = cerrada
                 && (c.getTotalPagado().compareTo(total) != 0 || c.getEfectivoEsperado().compareTo(esperado) != 0);
@@ -182,7 +202,8 @@ public class CajaService {
                 c == null ? null : c.getNota(),
                 c == null ? null : nombreUsuario(c.getCerradoPorUsuarioId()), c == null ? null : c.getCerradoEn(),
                 c == null ? null : nombreUsuario(c.getReabiertoPorUsuarioId()), c == null ? null : c.getReabiertoEn(),
-                c == null ? null : c.getMotivoReapertura(), desfase, fuera, efectivoFuera);
+                c == null ? null : c.getMotivoReapertura(), desfase, fuera, efectivoFuera,
+                egresosEfectivo, trasladosEfectivo);
     }
 
     @Transactional(readOnly = true)

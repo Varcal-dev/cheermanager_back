@@ -17,12 +17,15 @@ import com.varcal.cheermanager.DTO.Comunes.PaginaDTO;
 import com.varcal.cheermanager.Service.Tesoreria.TesoreriaService;
 import com.varcal.cheermanager.Utils.RequiresPermission;
 
-/** Tesoreria. Permisos del club (V51): ver_tesoreria (consultar) y gestionar_cuentas (crear/editar cuentas y mapeo). */
+/** Tesoreria. Permisos del club: ver_tesoreria (consultar), gestionar_cuentas (cuentas y mapeo, V51), registrar_egreso y anular_movimiento (V52). */
 @RestController
 @RequestMapping("/api/tesoreria")
 public class TesoreriaController {
 
     public record MapeoRequest(Integer cuentaId) {
+    }
+
+    public record Anulacion(String motivo) {
     }
 
     private final TesoreriaService tesoreria;
@@ -60,6 +63,24 @@ public class TesoreriaController {
     @RequiresPermission("gestionar_cuentas")
     public TesoreriaService.MapeoDTO asignar(@PathVariable Integer metodoPagoId, @RequestBody MapeoRequest req) {
         return tesoreria.asignarMapeo(metodoPagoId, req == null ? null : req.cuentaId());
+    }
+
+    @PostMapping("/egresos")
+    @RequiresPermission("registrar_egreso")
+    public TesoreriaService.Resultado egreso(@RequestBody TesoreriaService.EgresoRequest req) {
+        return tesoreria.registrarEgreso(req);
+    }
+
+    @PostMapping("/traslados")
+    @RequiresPermission("registrar_egreso")
+    public TesoreriaService.Resultado traslado(@RequestBody TesoreriaService.TrasladoRequest req) {
+        return tesoreria.registrarTraslado(req);
+    }
+
+    @PostMapping("/movimientos/{id}/anular")
+    @RequiresPermission("anular_movimiento")
+    public TesoreriaService.Resultado anular(@PathVariable Integer id, @RequestBody Anulacion req) {
+        return tesoreria.anularMovimiento(id, req == null ? null : req.motivo());
     }
 
     @GetMapping("/movimientos")

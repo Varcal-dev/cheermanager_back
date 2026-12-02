@@ -30,6 +30,8 @@ class CajaServiceTest {
         final List<Object[]> pagosPorMetodo = new ArrayList<>();
         final List<Object[]> pagosPorTipo = new ArrayList<>();
         final List<Object[]> externas = new ArrayList<>();
+        /** Egresos y traslados de efectivo del dia: filas [clase, neto] (neto = ingresos - egresos). */
+        final List<Object[]> manuales = new ArrayList<>();
         Object[] pagosAnulados = fila(0L, "0");
         Object[] externasAnuladas = fila(0L, "0");
         CierreCaja cierre;
@@ -52,7 +54,9 @@ class CajaServiceTest {
                     metodo(2, "Transferencia bancaria"), metodo(3, "Tarjeta de crédito/débito")));
             caja = new CajaService(Fakes.proxy(PagoRepository.class, pagos),
                     Fakes.proxy(CierreCajaRepository.class, cierres), Fakes.proxy(UserRepository.class, usuarios),
-                    Fakes.proxy(VentaRepository.class, ventas), Fakes.proxy(MetodoPagoRepository.class, metodos));
+                    Fakes.proxy(VentaRepository.class, ventas), Fakes.proxy(MetodoPagoRepository.class, metodos),
+                    Fakes.proxy(com.varcal.cheermanager.repository.Tesoreria.MovimientoDineroRepository.class,
+                            new Repo().on("netoManualEfectivo", a -> new ArrayList<Object[]>(manuales))));
         }
 
         /** Un dia con 100.000 en pagos (60.000 en efectivo) y 55.000 en ventas a externos (35.000 en efectivo). */
@@ -110,6 +114,30 @@ class CajaServiceTest {
         assertTrue(Fakes.igual("55000", linea(r.porTipo(), "Ventas a externos").total()));
         assertEquals(0, r.externasFueraDelCierre().signum());
         assertFalse(r.desfaseConCierre());
+    }
+
+    @Test
+    void elEfectivoEsperadoDescuentaEgresosYSumaTrasladosDeEfectivo() {
+        Dia d = new Dia().conMovimiento(); // 95.000 en efectivo cobrado
+        d.manuales.add(new Object[] { "EGRESO", new BigDecimal("-20000") });    // salieron 20.000 de la caja
+        d.manuales.add(new Object[] { "TRASLADO", new BigDecimal("-30000") });  // se consignaron 30.000 al banco
+        CajaService.Resumen r = d.caja.resumen(DIA);
+        assertTrue(Fakes.igual("45000", r.efectivoEsperado()), r.toString()); // 95.000 - 20.000 - 30.000
+        assertTrue(Fakes.igual("20000", r.egresosEfectivo()));
+        assertTrue(Fakes.igual("-30000", r.trasladosEfectivo()));
+        assertTrue(Fakes.igual("155000", r.totalPagado()), "lo recaudado no cambia por egresos ni traslados");
+    }
+
+    @Test
+    void unTrasladoHaciaLaCajaAumentaElEsperadoYSinMovimientosManualesNoCambiaNada() {
+        Dia d = new Dia();
+        d.pagosPorMetodo.add(fila("Efectivo", 1L, "10000"));
+        d.pagosPorTipo.add(fila("Mensualidad", 1L, "10000"));
+        assertTrue(Fakes.igual("10000", d.caja.resumen(DIA).efectivoEsperado()));
+        d.manuales.add(new Object[] { "TRASLADO", new BigDecimal("5000") }); // del banco a la caja
+        CajaService.Resumen r = d.caja.resumen(DIA);
+        assertTrue(Fakes.igual("15000", r.efectivoEsperado()));
+        assertEquals(0, r.egresosEfectivo().signum());
     }
 
     @Test
