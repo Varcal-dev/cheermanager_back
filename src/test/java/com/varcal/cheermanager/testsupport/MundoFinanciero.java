@@ -49,6 +49,8 @@ public class MundoFinanciero {
     public final PagoService pagoService;
     /** Caja falsa compartida: cerrar un dia es agregarlo a diasCerrados. */
     public final CajaService cajaService = new CajaFalsa(diasCerrados);
+    /** Tesoreria real en memoria (F1 1.1): cada pago Pagado deja un movimiento en la cuenta de su metodo. */
+    public final TesoreriaFalsa tesoreria = new TesoreriaFalsa(true);
     private int seqFactura = 1;
     private int seqPago = 1;
 
@@ -151,6 +153,7 @@ public class MundoFinanciero {
         Fakes.inyectar(pagoService, "tipoPagoRepository", Fakes.proxy(TipoPagoRepository.class, tipoRepo));
         Fakes.inyectar(pagoService, "metodoPagoRepository", Fakes.proxy(MetodoPagoRepository.class, metodoRepo));
         Fakes.inyectar(pagoService, "cajaService", cajaService);
+        Fakes.inyectar(pagoService, "tesoreria", tesoreria.servicio);
     }
 
     private Optional<Factura> buscarFactura(Integer id) {

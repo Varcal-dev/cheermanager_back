@@ -72,6 +72,7 @@ public class ClubService {
     private final TipoPlanPagoRepository tipoPlanPagoRepository;
     private final CategoriaNivelRepository categoriaNivelRepository;
     private final EstadoCategoriaNivelRepository estadoCategoriaNivelRepository;
+    private final com.varcal.cheermanager.Service.Tesoreria.TesoreriaService tesoreria;
 
     public ClubService(ClubRepository clubRepository, RolRepository rolRepository,
             PermisoRepository permisoRepository, UserRepository userRepository,
@@ -79,7 +80,9 @@ public class ClubService {
             PlatformTransactionManager txManager, NivelRepository nivelRepository,
             DivisionRepository divisionRepository, PlanSaasRepository planSaasRepository,
             TipoPlanPagoRepository tipoPlanPagoRepository, CategoriaNivelRepository categoriaNivelRepository,
-            EstadoCategoriaNivelRepository estadoCategoriaNivelRepository) {
+            EstadoCategoriaNivelRepository estadoCategoriaNivelRepository,
+            com.varcal.cheermanager.Service.Tesoreria.TesoreriaService tesoreria) {
+        this.tesoreria = tesoreria;
         this.tipoPlanPagoRepository = tipoPlanPagoRepository;
         this.categoriaNivelRepository = categoriaNivelRepository;
         this.estadoCategoriaNivelRepository = estadoCategoriaNivelRepository;
@@ -191,6 +194,9 @@ public class ClubService {
         tipoPlan("Mensualidad trimestral", TipoPlanPago.Categoria.mensualidad, 3, "Cuota que cubre tres meses");
         tipoPlan("Mensualidad semestral", TipoPlanPago.Categoria.mensualidad, 6, "Cuota que cubre seis meses");
         tipoPlan("Mensualidad anual", TipoPlanPago.Categoria.mensualidad, 12, "Cuota que cubre doce meses");
+
+        // Tesoreria (F1 1.1): Caja general (efectivo) y Banco principal (el resto de metodos), editables.
+        tesoreria.sembrarCuentasPorDefecto();
 
         // Plantilla inicial EDITABLE (por defecto si): evita que el club arranque con pantallas vacias.
         // Son nombres genericos de ejemplo; cada club los renombra o borra segun su federacion/liga.

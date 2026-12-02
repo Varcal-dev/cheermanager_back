@@ -292,4 +292,50 @@ class PagoServiceTest {
         assertTrue(r.isConciliado());
         assertEquals(p.getConciliadoEn(), r.getConciliadoEn());
     }
+
+    // ---- F1 1.1 Tesoreria ----
+
+    @Test
+    void unPagoPagadoDejaUnMovimientoEnLaCuentaDeSuMetodoYSeAnulaConElPago() {
+        MundoFinanciero w = new MundoFinanciero();
+        Factura f = w.factura(1, "100000", com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy().plusDays(5));
+        PagoResponseDTO r = w.pagoService.registrarPago(dto(f.getId(), "40000", "Pagado", com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy()));
+        assertEquals(1, w.tesoreria.movimientos.size());
+        var mov = w.tesoreria.movimientoDe("PAGO", r.getId()).orElseThrow();
+        assertEquals(w.tesoreria.cuenta("Caja general").getId(), mov.getCuentaId()); // metodo 1 = Efectivo
+        assertEquals("INGRESO", mov.getTipo());
+        assertTrue(Fakes.igual("40000", mov.getMonto()));
+        assertTrue(Fakes.igual("40000", w.tesoreria.servicio.listarCuentas().stream()
+                .filter(c -> c.nombre().equals("Caja general")).findFirst().orElseThrow().saldo()));
+
+        w.pagoService.anular(r.getId(), "Error de digitacion");
+        assertTrue(mov.getAnulado());
+        assertTrue(Fakes.igual("0", w.tesoreria.servicio.listarCuentas().stream()
+                .filter(c -> c.nombre().equals("Caja general")).findFirst().orElseThrow().saldo()));
+    }
+
+    @Test
+    void soloLosPagosPagadosEntranAlLibroYConfirmarUnPendienteLoRegistraUnaVez() {
+        MundoFinanciero w = new MundoFinanciero();
+        Factura f = w.factura(1, "100000", com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy().plusDays(5));
+        PagoResponseDTO pendiente = w.pagoService.registrarPago(dto(f.getId(), "30000", "Pendiente", com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy()));
+        assertTrue(w.tesoreria.movimientos.isEmpty(), "un pago pendiente no es dinero recibido");
+        w.pagoService.anular(pendiente.getId(), "Ya no se cobra"); // anular algo sin movimiento no falla
+        PagoResponseDTO otro = w.pagoService.registrarPago(dto(f.getId(), "30000", "Pendiente", com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy()));
+        w.pagoService.actualizarEstado(otro.getId(), "Pagado");
+        assertEquals(1, w.tesoreria.movimientos.size());
+        w.pagoService.actualizarEstado(otro.getId(), "Pagado"); // reconfirmar no duplica
+        assertEquals(1, w.tesoreria.movimientos.size());
+    }
+
+    @Test
+    void unPagoAnteriorAF1QueSeReconfirmaNoEntraAlLibro() {
+        MundoFinanciero w = new MundoFinanciero();
+        Factura f = w.factura(1, "100000", com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy().plusDays(5));
+        PagoResponseDTO r = w.pagoService.registrarPago(dto(f.getId(), "30000", "Pagado", com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy()));
+        w.tesoreria.movimientos.clear(); // como si el pago fuera anterior a la version
+        w.pagoService.actualizarEstado(r.getId(), "Pagado");
+        assertTrue(w.tesoreria.movimientos.isEmpty());
+        w.pagoService.anular(r.getId(), "Se anula un pago historico"); // y anularlo tampoco falla
+    }
 }

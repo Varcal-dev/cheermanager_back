@@ -25,7 +25,10 @@ public class ViajeController {
     public record CambioParticipante(ViajeParticipante.Estado estado, Boolean autorizacion, String notas) {
     }
 
-    public record Abono(BigDecimal monto, String nota) {
+    public record Abono(BigDecimal monto, String nota, Integer metodoPagoId) {
+    }
+
+    public record Anulacion(String motivo) {
     }
 
     private final ViajeService service;
@@ -89,7 +92,19 @@ public class ViajeController {
     @PostMapping("/participantes/{id}/abonos")
     @RequiresPermission("gestionar_viajes")
     public ResponseEntity<?> abonar(@PathVariable Integer id, @RequestBody Abono b) {
-        return ejecutar(201, () -> service.abonar(id, b.monto(), b.nota(), usuario()));
+        return ejecutar(201, () -> service.abonar(id, b.monto(), b.nota(), b.metodoPagoId(), usuario()));
+    }
+
+    @GetMapping("/participantes/{id}/abonos")
+    @RequiresPermission("ver_viajes")
+    public ResponseEntity<?> abonosDe(@PathVariable Integer id) {
+        return ejecutar(200, () -> service.abonosDe(id));
+    }
+
+    @PostMapping("/abonos/{id}/anular")
+    @RequiresPermission("gestionar_viajes")
+    public ResponseEntity<?> anularAbono(@PathVariable Integer id, @RequestBody Anulacion b) {
+        return ejecutar(200, () -> service.anularAbono(id, b.motivo(), usuario()));
     }
 
     @PostMapping("/{id}/cerrar")

@@ -47,6 +47,9 @@ public class PagoService {
     @Autowired
     private CajaService cajaService;
 
+    @Autowired
+    private com.varcal.cheermanager.Service.Tesoreria.TesoreriaService tesoreria;
+
     // @Transactional: lee el saldo actual de la factura y luego guarda el pago.
     // Ambas operaciones deben verse como una unidad para evitar que dos pagos
     // simultáneos sobre la misma factura se cuelen sin validar correctamente
@@ -128,7 +131,17 @@ public class PagoService {
         pago.setClaveIdempotencia(clave == null || clave.isBlank() ? null : clave);
 
         Pago guardado = pagoRepository.save(pago);
+        if (estado == EstadoPago.Pagado) {
+            registrarIngresoTesoreria(guardado);
+        }
         return toResponseDTO(guardado);
+    }
+
+    /** F1 1.1: un pago "Pagado" entra al libro de tesoreria, en la cuenta de su metodo de pago (solo pagos nuevos). */
+    private void registrarIngresoTesoreria(Pago pago) {
+        tesoreria.registrarIngreso(com.varcal.cheermanager.Models.Tesoreria.MovimientoDinero.ORIGEN_PAGO,
+                pago.getId(), pago.getMetodoPago() == null ? null : pago.getMetodoPago().getId(), pago.getMonto(),
+                pago.getFecha(), "Pago factura " + pago.getFactura().getNumeroFactura());
     }
 
     /**
@@ -256,8 +269,12 @@ public class PagoService {
             pago.setConciliadoPorUsuarioId(null);
         }
 
+        boolean confirmaAhora = estado == EstadoPago.Pagado && pago.getEstado() != EstadoPago.Pagado;
         pago.setEstado(estado);
         Pago guardado = pagoRepository.save(pago);
+        if (confirmaAhora) {
+            registrarIngresoTesoreria(guardado);
+        }
         return toResponseDTO(guardado);
     }
 
@@ -284,7 +301,9 @@ public class PagoService {
         pago.setMotivoAnulacion(m);
         pago.setFechaAnulacion(java.time.LocalDateTime.now());
         pago.setAnuladoPorUsuarioId(FacturaService.usuarioActualId());
-        return toResponseDTO(pagoRepository.save(pago));
+        Pago anulado = pagoRepository.save(pago);
+        tesoreria.anularPorOrigen(com.varcal.cheermanager.Models.Tesoreria.MovimientoDinero.ORIGEN_PAGO, id);
+        return toResponseDTO(anulado);
     }
 
     /**
