@@ -45,7 +45,8 @@ class ClubServiceCrearTest {
                 mock(PermisoRepository.class), mock(UserRepository.class), lookup, mock(PasswordEncoder.class),
                 mock(PlatformTransactionManager.class), mock(NivelRepository.class), mock(DivisionRepository.class),
                 planes, mock(TipoPlanPagoRepository.class), mock(CategoriaNivelRepository.class),
-                mock(EstadoCategoriaNivelRepository.class));
+                mock(EstadoCategoriaNivelRepository.class),
+                mock(com.varcal.cheermanager.Service.Tesoreria.TesoreriaService.class));
 
         Club creado = service.crearClub(new CrearClubRequest("Club de Prueba", null, "admin_prueba",
                 "admin@prueba.co", "una-clave-larga-123", false));

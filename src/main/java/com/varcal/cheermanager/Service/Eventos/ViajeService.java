@@ -69,10 +69,16 @@ public class ViajeService {
     private final DeportistaRepository deportistas;
     private final RosterCompetenciaRepository rosters;
     private final RosterIntegranteRepository integrantes;
+    private final com.varcal.cheermanager.Service.Tesoreria.TesoreriaService tesoreria;
+
+    public record AbonoVista(Integer id, BigDecimal monto, LocalDate fecha, String nota, Integer metodoPagoId,
+            boolean anulado, String motivoAnulacion) {
+    }
 
     public ViajeService(ViajeCompetenciaRepository viajes, ViajeParticipanteRepository participantes, ViajeAbonoRepository abonos,
             EventoRepository eventos, DeportistaRepository deportistas, RosterCompetenciaRepository rosters,
-            RosterIntegranteRepository integrantes) {
+            RosterIntegranteRepository integrantes,
+            com.varcal.cheermanager.Service.Tesoreria.TesoreriaService tesoreria) {
         this.viajes = viajes;
         this.participantes = participantes;
         this.abonos = abonos;
@@ -80,6 +86,7 @@ public class ViajeService {
         this.deportistas = deportistas;
         this.rosters = rosters;
         this.integrantes = integrantes;
+        this.tesoreria = tesoreria;
     }
 
     protected LocalDate hoy() { return com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy(); }
@@ -133,7 +140,7 @@ public class ViajeService {
             Deportista d = p.getDeportistaId() == null ? null : deps.get(p.getDeportistaId());
             Integer edad = edad(d, v.getFechaSalida());
             boolean menor = p.getTipo() == Tipo.DEPORTISTA && (edad == null || edad < MAYORIA_EDAD);
-            BigDecimal abonado = abonos.findByParticipanteIdOrderByIdAsc(p.getId()).stream().map(ViajeAbono::getMonto).reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal abonado = sumaVigente(p.getId());
             boolean va = p.getEstado() != ViajeParticipante.Estado.NO_VA;
             BigDecimal aPagar = va ? costo : BigDecimal.ZERO;
             filas.add(new Participante(p.getId(), p.getTipo(), p.getDeportistaId(), nombre(p, d), p.getAcompananteDocumento(), p.getAcompananteRol(),
@@ -238,13 +245,14 @@ public class ViajeService {
     }
 
     @Transactional
-    public Vista abonar(Integer participanteId, BigDecimal monto, String nota, int usuarioId) {
+    public Vista abonar(Integer participanteId, BigDecimal monto, String nota, Integer metodoPagoId, int usuarioId) {
         ViajeParticipante p = participante(participanteId);
         ViajeCompetencia v = viaje(p.getViajeId());
         if (p.getEstado() == ViajeParticipante.Estado.NO_VA) throw new IllegalStateException("Este participante esta marcado como \"No va\"");
         if (v.getCostoPorPersona() == null || v.getCostoPorPersona().signum() <= 0) throw new IllegalStateException("Define primero el costo por persona del viaje");
         if (monto == null || monto.signum() <= 0) throw new IllegalArgumentException("El abono debe ser mayor a cero");
-        BigDecimal abonado = abonos.findByParticipanteIdOrderByIdAsc(participanteId).stream().map(ViajeAbono::getMonto).reduce(BigDecimal.ZERO, BigDecimal::add);
+        tesoreria.exigirMetodoPago(metodoPagoId);
+        BigDecimal abonado = sumaVigente(participanteId);
         BigDecimal saldo = v.getCostoPorPersona().subtract(abonado);
         if (monto.compareTo(saldo) > 0) throw new IllegalArgumentException("El abono supera el saldo pendiente (" + saldo.toPlainString() + ")");
         ViajeAbono a = new ViajeAbono();
@@ -253,7 +261,43 @@ public class ViajeService {
         a.setFecha(hoy());
         a.setNota(opcional(nota, 200));
         a.setRegistradoPor(usuarioId);
+        a.setMetodoPagoId(metodoPagoId);
+        ViajeAbono guardado = abonos.save(a);
+        tesoreria.registrarIngreso(com.varcal.cheermanager.Models.Tesoreria.MovimientoDinero.ORIGEN_VIAJE_ABONO,
+                guardado.getId(), metodoPagoId, monto, a.getFecha(),
+                "Abono viaje a " + v.getDestino() + " - " + nombre(p, p.getDeportistaId() == null ? null
+                        : deportistas.findById(p.getDeportistaId()).orElse(null)));
+        return vista(p.getViajeId());
+    }
+
+    private BigDecimal sumaVigente(Integer participanteId) {
+        return abonos.findByParticipanteIdOrderByIdAsc(participanteId).stream()
+                .filter(x -> !Boolean.TRUE.equals(x.getAnulado()))
+                .map(ViajeAbono::getMonto).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AbonoVista> abonosDe(Integer participanteId) {
+        participante(participanteId);
+        return abonos.findByParticipanteIdOrderByIdAsc(participanteId).stream()
+                .map(x -> new AbonoVista(x.getId(), x.getMonto(), x.getFecha(), x.getNota(), x.getMetodoPagoId(),
+                        Boolean.TRUE.equals(x.getAnulado()), x.getMotivoAnulacion()))
+                .toList();
+    }
+
+    /** Anula un abono (con motivo): deja de sumar al saldo del participante y anula su movimiento de tesoreria. */
+    @Transactional
+    public Vista anularAbono(Integer abonoId, String motivo, int usuarioId) {
+        String m = com.varcal.cheermanager.Service.Financiero.FacturaService.validarMotivo(motivo);
+        ViajeAbono a = abonos.findById(abonoId).orElseThrow(() -> new IllegalArgumentException("Abono no encontrado"));
+        if (Boolean.TRUE.equals(a.getAnulado())) throw new IllegalStateException("El abono ya esta anulado");
+        ViajeParticipante p = participante(a.getParticipanteId());
+        a.setAnulado(Boolean.TRUE);
+        a.setMotivoAnulacion(m);
+        a.setFechaAnulacion(ahora());
+        a.setAnuladoPor(usuarioId);
         abonos.save(a);
+        tesoreria.anularPorOrigen(com.varcal.cheermanager.Models.Tesoreria.MovimientoDinero.ORIGEN_VIAJE_ABONO, abonoId);
         return vista(p.getViajeId());
     }
 

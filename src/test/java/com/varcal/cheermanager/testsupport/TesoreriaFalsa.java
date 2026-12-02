@@ -1,0 +1,82 @@
+package com.varcal.cheermanager.testsupport;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+import com.varcal.cheermanager.Models.Financiero.MetodoPago;
+import com.varcal.cheermanager.Models.Tesoreria.CuentaDinero;
+import com.varcal.cheermanager.Models.Tesoreria.MetodoPagoCuenta;
+import com.varcal.cheermanager.Models.Tesoreria.MovimientoDinero;
+import com.varcal.cheermanager.Service.Tesoreria.TesoreriaService;
+import com.varcal.cheermanager.repository.Financiero.MetodoPagoRepository;
+import com.varcal.cheermanager.repository.Tesoreria.CuentaDineroRepository;
+import com.varcal.cheermanager.repository.Tesoreria.MetodoPagoCuentaRepository;
+import com.varcal.cheermanager.repository.Tesoreria.MovimientoDineroRepository;
+import com.varcal.cheermanager.testsupport.Fakes.Repo;
+
+/**
+ * TesoreriaService REAL sobre repositorios en memoria (un solo club). Metodos: 1 Efectivo, 2 Transferencia bancaria,
+ * 3 Tarjeta. Con {@code sembrar = true} ya tiene Caja general (efectivo) y Banco principal con su mapeo.
+ */
+public final class TesoreriaFalsa {
+    public final List<CuentaDinero> cuentas = new ArrayList<>();
+    public final List<MetodoPagoCuenta> mapeos = new ArrayList<>();
+    public final List<MovimientoDinero> movimientos = new ArrayList<>();
+    public final List<MetodoPago> metodos = new ArrayList<>();
+    public final TesoreriaService servicio;
+    private int seq = 1;
+
+    public TesoreriaFalsa(boolean sembrar) {
+        for (Object[] m : new Object[][] { { 1, "Efectivo" }, { 2, "Transferencia bancaria" }, { 3, "Tarjeta" } }) {
+            MetodoPago mp = new MetodoPago();
+            mp.setId((Integer) m[0]);
+            mp.setMetodo((String) m[1]);
+            metodos.add(mp);
+        }
+        var cuentaRepo = Fakes.proxy(CuentaDineroRepository.class, new Repo()
+                .on("save", a -> { CuentaDinero c = (CuentaDinero) a[0]; if (c.getId() == null) { c.setId(seq++); cuentas.add(c); } return c; })
+                .on("findAll", a -> cuentas)
+                .on("findById", a -> cuentas.stream().filter(c -> c.getId().equals(a[0])).findFirst())
+                .on("findByNombreIgnoreCase", a -> cuentas.stream().filter(c -> c.getNombre().equalsIgnoreCase((String) a[0])).findFirst())
+                .on("findAllByOrderByNombreAsc", a -> cuentas.stream().sorted(java.util.Comparator.comparing(CuentaDinero::getNombre)).toList()));
+        var mapeoRepo = Fakes.proxy(MetodoPagoCuentaRepository.class, new Repo()
+                .on("save", a -> { MetodoPagoCuenta m = (MetodoPagoCuenta) a[0]; if (m.getId() == null) { m.setId(seq++); mapeos.add(m); } return m; })
+                .on("findAll", a -> mapeos)
+                .on("findByMetodoPagoId", a -> mapeos.stream().filter(m -> m.getMetodoPagoId().equals(a[0])).findFirst())
+                .on("findByCuentaId", a -> mapeos.stream().filter(m -> m.getCuentaId().equals(a[0])).toList()));
+        var movRepo = Fakes.proxy(MovimientoDineroRepository.class, new Repo()
+                .on("save", a -> { MovimientoDinero m = (MovimientoDinero) a[0]; if (m.getId() == null) { m.setId(seq++); movimientos.add(m); } return m; })
+                .on("findByOrigenTipoAndOrigenId", a -> movimientos.stream()
+                        .filter(m -> m.getOrigenTipo().equals(a[0]) && m.getOrigenId().equals(a[1])).findFirst())
+                .on("netoPorCuenta", a -> {
+                    List<Object[]> filas = new ArrayList<>();
+                    for (CuentaDinero c : cuentas) {
+                        BigDecimal neto = BigDecimal.ZERO;
+                        boolean hay = false;
+                        for (MovimientoDinero m : movimientos) {
+                            if (!m.getCuentaId().equals(c.getId()) || Boolean.TRUE.equals(m.getAnulado())) continue;
+                            hay = true;
+                            neto = MovimientoDinero.INGRESO.equals(m.getTipo()) ? neto.add(m.getMonto()) : neto.subtract(m.getMonto());
+                        }
+                        if (hay) filas.add(new Object[] { c.getId(), neto });
+                    }
+                    return filas;
+                }));
+        var metodoRepo = Fakes.proxy(MetodoPagoRepository.class, new Repo()
+                .on("findAll", a -> metodos)
+                .on("findById", a -> metodos.stream().filter(m -> m.getId().equals(a[0])).findFirst())
+                .on("existsById", a -> metodos.stream().anyMatch(m -> m.getId().equals(a[0]))));
+        servicio = new TesoreriaService(cuentaRepo, mapeoRepo, movRepo, metodoRepo);
+        if (sembrar) servicio.sembrarCuentasPorDefecto();
+    }
+
+    public CuentaDinero cuenta(String nombre) {
+        return cuentas.stream().filter(c -> c.getNombre().equals(nombre)).findFirst().orElseThrow();
+    }
+
+    public Optional<MovimientoDinero> movimientoDe(String origen, Integer id) {
+        return movimientos.stream().filter(m -> m.getOrigenTipo().equals(origen) && m.getOrigenId().equals(id)).findFirst();
+    }
+}

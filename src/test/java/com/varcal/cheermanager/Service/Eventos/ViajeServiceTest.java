@@ -37,6 +37,7 @@ class ViajeServiceTest {
     final List<ViajeCompetencia> viajes = new ArrayList<>();
     final List<ViajeParticipante> parts = new ArrayList<>();
     final List<ViajeAbono> abonos = new ArrayList<>();
+    final com.varcal.cheermanager.testsupport.TesoreriaFalsa tesoreria = new com.varcal.cheermanager.testsupport.TesoreriaFalsa(true);
     final List<Evento> eventos = new ArrayList<>();
     final List<Deportista> deportistas = new ArrayList<>();
     final List<RosterCompetencia> rosters = new ArrayList<>();
@@ -54,7 +55,8 @@ class ViajeServiceTest {
                     .on("deleteById", a -> { parts.removeIf(p -> p.getId().equals(a[0])); return null; })
                     .on("findByViajeIdOrderByIdAsc", a -> parts.stream().filter(p -> p.getViajeId().equals(a[0])).toList())),
             Fakes.proxy(ViajeAbonoRepository.class, new Repo()
-                    .on("save", a -> { ViajeAbono x = (ViajeAbono) a[0]; abonos.add(x); return x; })
+                    .on("save", a -> { ViajeAbono x = (ViajeAbono) a[0]; if (x.getId() == null) { x.setId(abonos.size() + 500); abonos.add(x); } return x; })
+                    .on("findById", a -> abonos.stream().filter(x -> a[0].equals(x.getId())).findFirst())
                     .on("findByParticipanteIdOrderByIdAsc", a -> abonos.stream().filter(x -> x.getParticipanteId().equals(a[0])).toList())),
             Fakes.proxy(EventoRepository.class, new Repo()
                     .on("findAll", a -> eventos)
@@ -64,13 +66,14 @@ class ViajeServiceTest {
                     .on("findById", a -> deportistas.stream().filter(d -> d.getId().equals(a[0])).findFirst())),
             Fakes.proxy(RosterCompetenciaRepository.class, new Repo().on("findAll", a -> rosters)),
             Fakes.proxy(RosterIntegranteRepository.class, new Repo()
-                    .on("findByRosterIdOrderByRolAscIdAsc", a -> ints.stream().filter(i -> i.getRosterId().equals(a[0])).toList()))) {
+                    .on("findByRosterIdOrderByRolAscIdAsc", a -> ints.stream().filter(i -> i.getRosterId().equals(a[0])).toList())),
+            tesoreria.servicio) {
         @Override protected LocalDate hoy() { return LocalDate.of(2026, 11, 10); }
         @Override protected LocalDateTime ahora() { return LocalDateTime.of(2026, 11, 10, 9, 0); }
     };
 
     void reiniciar() {
-        viajes.clear(); parts.clear(); abonos.clear(); eventos.clear(); deportistas.clear(); rosters.clear(); ints.clear();
+        viajes.clear(); parts.clear(); abonos.clear(); tesoreria.movimientos.clear(); eventos.clear(); deportistas.clear(); rosters.clear(); ints.clear();
         Evento e = new Evento(); e.setId(1); e.setNombre("Nacional"); e.setFecha(fechaEvento); eventos.add(e);
         dep(1, LocalDate.of(2012, 3, 1));   // menor (14)
         dep(2, LocalDate.of(2000, 1, 1));   // mayor
@@ -129,17 +132,46 @@ class ViajeServiceTest {
     }
 
     @Test
+    void unAbonoEntraAlLibroDeTesoreriaPorSuMetodoYAnularloLoRevierte() {
+        reiniciar();
+        service.crear(1, solicitud(null), 7);
+        service.cargarDelegacion(1);
+        service.actualizar(1, solicitud(new BigDecimal("300000")));
+        Integer p = parts.get(1).getId();
+        assertThrows(IllegalArgumentException.class, () -> service.abonar(p, new BigDecimal("1000"), null, null, 7)); // sin metodo
+        assertThrows(IllegalArgumentException.class, () -> service.abonar(p, new BigDecimal("1000"), null, 99, 7)); // metodo inexistente
+        assertTrue(tesoreria.movimientos.isEmpty(), "un abono rechazado no deja movimiento");
+
+        service.abonar(p, new BigDecimal("100000"), null, 1, 7); // efectivo -> Caja general
+        service.abonar(p, new BigDecimal("50000"), null, 2, 7);  // transferencia -> Banco principal
+        assertEquals(2, tesoreria.movimientos.size());
+        assertEquals(tesoreria.cuenta("Caja general").getId(), tesoreria.movimientos.get(0).getCuentaId());
+        assertEquals(tesoreria.cuenta("Banco principal").getId(), tesoreria.movimientos.get(1).getCuentaId());
+
+        Integer abonoId = abonos.get(0).getId();
+        assertThrows(RuntimeException.class, () -> service.anularAbono(abonoId, "  ", 7)); // exige motivo
+        ViajeService.Vista v = service.anularAbono(abonoId, "Se registro por error", 7);
+        assertEquals(0, v.participantes().get(1).abonado().compareTo(new BigDecimal("50000")), "el anulado no suma");
+        assertTrue(tesoreria.movimientos.get(0).getAnulado());
+        assertFalse(tesoreria.movimientos.get(1).getAnulado());
+        assertThrows(IllegalStateException.class, () -> service.anularAbono(abonoId, "Otra vez por error", 7));
+        assertTrue(service.abonosDe(p).get(0).anulado());
+        // el saldo liberado se puede volver a abonar
+        service.abonar(p, new BigDecimal("250000"), null, 1, 7);
+    }
+
+    @Test
     void abonosConSaldoYSinSobrepago() {
         reiniciar();
         service.crear(1, solicitud(null), 7);
         service.cargarDelegacion(1);
         Integer p = parts.get(1).getId();
-        assertThrows(IllegalStateException.class, () -> service.abonar(p, new BigDecimal("1000"), null, 7)); // sin costo definido
+        assertThrows(IllegalStateException.class, () -> service.abonar(p, new BigDecimal("1000"), null, 1, 7)); // sin costo definido
         service.actualizar(1, solicitud(new BigDecimal("300000")));
-        service.abonar(p, new BigDecimal("100000"), "primer abono", 7);
-        assertThrows(IllegalArgumentException.class, () -> service.abonar(p, new BigDecimal("250000"), null, 7)); // supera el saldo
-        assertThrows(IllegalArgumentException.class, () -> service.abonar(p, BigDecimal.ZERO, null, 7));
-        ViajeService.Vista v = service.abonar(p, new BigDecimal("200000"), null, 7);
+        service.abonar(p, new BigDecimal("100000"), "primer abono", 1, 7);
+        assertThrows(IllegalArgumentException.class, () -> service.abonar(p, new BigDecimal("250000"), null, 1, 7)); // supera el saldo
+        assertThrows(IllegalArgumentException.class, () -> service.abonar(p, BigDecimal.ZERO, null, 1, 7));
+        ViajeService.Vista v = service.abonar(p, new BigDecimal("200000"), null, 1, 7);
         ViajeService.Participante fila = v.participantes().get(1);
         assertEquals(0, fila.saldo().compareTo(BigDecimal.ZERO));
         assertEquals(0, v.resumen().abonadoTotal().compareTo(new BigDecimal("300000")));
@@ -147,7 +179,7 @@ class ViajeServiceTest {
         assertThrows(IllegalStateException.class, () -> service.quitarParticipante(p)); // tiene abonos
         service.actualizarParticipante(parts.get(0).getId(), Estado.NO_VA, null, null);
         assertEquals(0, service.vista(1).resumen().costoTotal().compareTo(new BigDecimal("600000"))); // quien no va no paga
-        assertThrows(IllegalStateException.class, () -> service.abonar(parts.get(0).getId(), new BigDecimal("1000"), null, 7));
+        assertThrows(IllegalStateException.class, () -> service.abonar(parts.get(0).getId(), new BigDecimal("1000"), null, 1, 7));
     }
 
     @Test
@@ -167,7 +199,7 @@ class ViajeServiceTest {
         assertEquals("CERRADO", service.cerrar(1).estado().name());
         assertThrows(IllegalStateException.class, () -> service.agregarAcompanante(1, "Otro", null, RolAcompanante.OTRO));
         assertThrows(IllegalStateException.class, () -> service.actualizar(1, solicitud(null)));
-        service.abonar(parts.get(1).getId(), new BigDecimal("50000"), null, 7); // los abonos siguen permitidos
+        service.abonar(parts.get(1).getId(), new BigDecimal("50000"), null, 1, 7); // los abonos siguen permitidos
         assertEquals("ABIERTO", service.reabrir(1).estado().name());
         assertThrows(IllegalStateException.class, () -> service.reabrir(1));
     }
