@@ -10,10 +10,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /**
- * Archivo (PDF o imagen) que respalda un tercero o un movimiento de dinero. La ruta es interna y nunca se expone: se
- * descarga solo por el endpoint autenticado del club. No se borra: se retira con motivo.
+ * Archivo (PDF o imagen) que respalda un tercero o un movimiento de dinero. La
+ * ruta es interna y nunca se expone: se
+ * descarga solo por el endpoint autenticado del club. No se borra: se retira
+ * con motivo.
  */
 @Data
 @NoArgsConstructor
@@ -48,7 +52,8 @@ public class Soporte {
     @Column(name = "tamano", nullable = false)
     private Integer tamano;
 
-    @Column(name = "sha256", nullable = false, length = 64)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "sha256", columnDefinition = "CHAR(64)")
     private String sha256;
 
     @com.fasterxml.jackson.annotation.JsonIgnore
