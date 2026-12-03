@@ -22,6 +22,7 @@ import lombok.NoArgsConstructor;
 public class Soporte {
     public static final String TERCERO = "TERCERO";
     public static final String MOVIMIENTO = "MOVIMIENTO";
+    public static final String OBLIGACION = "OBLIGACION";
 
     @org.hibernate.annotations.TenantId
     @Column(name = "club_id", nullable = false, updatable = false)

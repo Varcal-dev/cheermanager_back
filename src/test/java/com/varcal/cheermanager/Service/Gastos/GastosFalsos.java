@@ -58,6 +58,11 @@ final class GastosFalsos {
     final MovimientoDineroRepository movimientoRepo = Fakes.proxy(MovimientoDineroRepository.class, new Repo()
             .on("existsById", a -> movimientosDelClub.contains(a[0])));
 
+    final java.util.List<Integer> obligacionesDelClub = new ArrayList<>();
+    final com.varcal.cheermanager.repository.Gastos.ObligacionRepository obligacionRepoSimple = Fakes.proxy(
+            com.varcal.cheermanager.repository.Gastos.ObligacionRepository.class,
+            new Repo().on("existsById", a -> obligacionesDelClub.contains(a[0])));
+
     private Soporte guardarSoporte(Soporte s) {
         if (s.getId() == null) { s.setId(seq++); soportes.add(s); clubDe.put(s, club); }
         return s;

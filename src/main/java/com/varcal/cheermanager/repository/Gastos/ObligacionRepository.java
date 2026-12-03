@@ -1,0 +1,47 @@
+package com.varcal.cheermanager.repository.Gastos;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+
+import jakarta.persistence.LockModeType;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import com.varcal.cheermanager.Models.Gastos.Obligacion;
+
+public interface ObligacionRepository extends JpaRepository<Obligacion, Integer> {
+
+    /** Bloqueo pesimista: serializa los pagos simultaneos sobre la MISMA obligacion (como en FacturaRepository). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from Obligacion o where o.id = :id")
+    Optional<Obligacion> findByIdForUpdate(@Param("id") Integer id);
+
+    /**
+     * Listado con filtros. estado: '' (todos), PENDIENTE, PARCIAL (ambos vigentes), PAGADA, VENCIDA (con saldo y vencida) o ANULADA; el estado sale de las
+     * aplicaciones vigentes, no de un campo digitado. terceroId 0 = todos.
+     */
+    @Query("select o from Obligacion o where (:terceroId = 0 or o.terceroId = :terceroId) "
+            + "and (:q = '' or lower(o.concepto) like concat('%', :q, '%')) "
+            + "and (:estado = '' "
+            + " or (:estado = 'ANULADA' and o.anulada = true) "
+            + " or (o.anulada = false and ("
+            + "   (:estado = 'PENDIENTE' and o.fechaVencimiento >= :hoy and (select coalesce(sum(a.monto), 0) from PagoAplicacion a where a.obligacionId = o.id and a.anulada = false) = 0) "
+            + "   or (:estado = 'PARCIAL' and o.fechaVencimiento >= :hoy and (select coalesce(sum(a.monto), 0) from PagoAplicacion a where a.obligacionId = o.id and a.anulada = false) > 0 "
+            + "       and (select coalesce(sum(a.monto), 0) from PagoAplicacion a where a.obligacionId = o.id and a.anulada = false) < o.total) "
+            + "   or (:estado = 'PAGADA' and (select coalesce(sum(a.monto), 0) from PagoAplicacion a where a.obligacionId = o.id and a.anulada = false) >= o.total) "
+            + "   or (:estado = 'VENCIDA' and o.fechaVencimiento < :hoy "
+            + "       and (select coalesce(sum(a.monto), 0) from PagoAplicacion a where a.obligacionId = o.id and a.anulada = false) < o.total)))) "
+            + "order by o.fechaVencimiento asc, o.id desc")
+    Page<Obligacion> buscar(@Param("terceroId") Integer terceroId, @Param("q") String q, @Param("estado") String estado,
+                            @Param("hoy") LocalDate hoy, Pageable pageable);
+
+    /** Obligaciones con saldo de un tercero, las mas antiguas primero (para pagarlas en orden). */
+    @Query("select o from Obligacion o where o.terceroId = :terceroId and o.anulada = false order by o.fechaVencimiento asc, o.id asc")
+    List<Obligacion> vigentesDeTercero(@Param("terceroId") Integer terceroId);
+}
