@@ -12,6 +12,7 @@ import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.varcal.cheermanager.Models.Gastos.Soporte;
@@ -49,7 +50,7 @@ class SoporteServiceTest {
     }
 
     private static MultipartFile archivo(String nombre, byte[] bytes) {
-        return new MultipartFile() {
+        return new MockMultipartFile("archivo", nombre, "application/pdf", bytes) {
             public String getName() { return "archivo"; }
             public String getOriginalFilename() { return nombre; }
             public String getContentType() { return "application/pdf"; }
