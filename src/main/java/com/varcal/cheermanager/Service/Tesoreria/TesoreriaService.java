@@ -325,6 +325,46 @@ public class TesoreriaService {
                 avisoSaldoNegativo(cuenta.getId()));
     }
 
+    /** Egreso creado por un pago a tercero y el aviso (p. ej. saldo negativo) que debe ver quien paga. */
+    public record EgresoDePago(MovimientoDinero movimiento, String aviso) {
+    }
+
+    /**
+     * Egreso de un pago a tercero (F1 1.4), en la MISMA transaccion que el pago. El origen (PAGO_TERCERO, id del pago)
+     * es unico por club: el mismo pago no puede crear dos movimientos. Se anula con {@link #anularMovimientoDePago}.
+     */
+    @Transactional
+    public EgresoDePago registrarEgresoDePago(Integer cuentaId, BigDecimal monto, LocalDate fecha, String concepto,
+                                              Integer pagoId, String referencia, Integer terceroId, Integer categoriaId) {
+        CuentaDinero cuenta = cuentaActiva(cuentaId);
+        BigDecimal valor = montoValido(monto);
+        LocalDate f = fechaValida(fecha, cuenta);
+        String texto = conceptoValido(concepto);
+        exigirDiaAbierto(f, cuenta);
+        MovimientoDinero m = nuevoManual(cuenta, MovimientoDinero.EGRESO, valor, f, texto,
+                MovimientoDinero.CLASE_EGRESO, MovimientoDinero.ORIGEN_PAGO_TERCERO);
+        m.setOrigenId(pagoId);
+        m.setReferencia(recortar(referencia, 100));
+        m.setTerceroId(terceroId);
+        m.setCategoriaId(categoriaId);
+        m = movimientos.save(m);
+        return new EgresoDePago(m, avisoSaldoNegativo(cuenta.getId()));
+    }
+
+    /** Anula el movimiento de un pago a tercero (con el dia de caja abierto si es efectivo). */
+    @Transactional
+    public void anularMovimientoDePago(Integer movimientoId, String motivo) {
+        MovimientoDinero mov = movimientoId == null ? null : movimientos.findById(movimientoId).orElse(null);
+        if (mov == null) throw new IllegalArgumentException("El movimiento del pago no existe");
+        if (Boolean.TRUE.equals(mov.getAnulado())) return;
+        cuentas.findById(mov.getCuentaId()).ifPresent(c -> exigirDiaAbierto(mov.getFecha(), c));
+        mov.setAnulado(Boolean.TRUE);
+        mov.setAnuladoEn(LocalDateTime.now());
+        mov.setMotivoAnulacion(FacturaService.validarMotivo(motivo));
+        mov.setAnuladoPor(FacturaService.usuarioActualId());
+        movimientos.save(mov);
+    }
+
     /** Traslado entre dos cuentas del club: dos movimientos enlazados que no cuentan como ingreso ni gasto. */
     @Transactional
     public Resultado registrarTraslado(TrasladoRequest req) {
@@ -366,6 +406,9 @@ public class TesoreriaService {
         if (mov == null) throw new IllegalArgumentException("Movimiento no encontrado");
         if (MovimientoDinero.CLASE_COBRO.equals(mov.getClase())) {
             throw new IllegalArgumentException("Un cobro se anula desde su pago o su abono de viaje, no desde aquí");
+        }
+        if (MovimientoDinero.ORIGEN_PAGO_TERCERO.equals(mov.getOrigenTipo())) {
+            throw new IllegalArgumentException("Un pago a tercero se anula desde Gastos, no desde aquí");
         }
         if (Boolean.TRUE.equals(mov.getAnulado())) throw new IllegalArgumentException("El movimiento ya está anulado");
         MovimientoDinero hermano = mov.getEnlaceId() == null ? null : movimientos.findById(mov.getEnlaceId()).orElse(null);

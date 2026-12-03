@@ -30,6 +30,7 @@ public class MovimientoDinero {
     public static final String ORIGEN_EGRESO = "EGRESO";
     public static final String ORIGEN_TRASLADO = "TRASLADO";
     public static final String ORIGEN_PAGO = "PAGO";
+    public static final String ORIGEN_PAGO_TERCERO = "PAGO_TERCERO";
     public static final String ORIGEN_VIAJE_ABONO = "VIAJE_ABONO";
 
     @org.hibernate.annotations.TenantId

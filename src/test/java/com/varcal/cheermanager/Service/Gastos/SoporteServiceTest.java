@@ -32,7 +32,7 @@ class SoporteServiceTest {
         FileStorageService archivos = new FileStorageService();
         Fakes.inyectar(archivos, "uploadDir", dir.toString());
         g = new GastosFalsos();
-        s = new SoporteService(g.soporteRepo, g.terceroRepo, g.movimientoRepo, archivos);
+        s = new SoporteService(g.soporteRepo, g.terceroRepo, g.movimientoRepo, g.obligacionRepoSimple, archivos);
         TenantContext.set(1);
         Tercero t = new Tercero();
         t.setNombre("Proveedor");
@@ -168,6 +168,9 @@ class SoporteServiceTest {
         g.movimientosDelClub.add(5);
         assertDoesNotThrow(() -> s.subir("MOVIMIENTO", 5, archivo("a.pdf", pdf("x"))));
         assertThrows(IllegalArgumentException.class, () -> s.subir("OTRO", 1, archivo("a.pdf", pdf("x"))));
+        assertThrows(IllegalArgumentException.class, () -> s.subir("OBLIGACION", 8, archivo("a.pdf", pdf("o"))));
+        g.obligacionesDelClub.add(8);
+        assertDoesNotThrow(() -> s.subir("OBLIGACION", 8, archivo("a.pdf", pdf("o"))));
     }
 
     @Test
@@ -183,7 +186,7 @@ class SoporteServiceTest {
                 .on("saveAndFlush", a -> { throw new IllegalStateException("BD caída"); }));
         FileStorageService archivos = new FileStorageService();
         Fakes.inyectar(archivos, "uploadDir", dir.toString());
-        var malo = new SoporteService(repoMalo, g.terceroRepo, g.movimientoRepo, archivos);
+        var malo = new SoporteService(repoMalo, g.terceroRepo, g.movimientoRepo, g.obligacionRepoSimple, archivos);
         assertThrows(IllegalStateException.class, () -> malo.subir("TERCERO", terceroId, archivo("a.pdf", pdf("x"))));
         try (var w = Files.walk(dir.resolve("clubs"))) {
             assertEquals(0, w.filter(Files::isRegularFile).count());

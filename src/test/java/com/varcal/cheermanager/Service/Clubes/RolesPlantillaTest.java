@@ -33,7 +33,8 @@ class RolesPlantillaTest {
                 + leer("db/migration/V15__caja_y_conciliacion.sql") + "\n"
                 + leer("db/migration/V51__tesoreria_cuentas_y_movimientos.sql") + "\n"
                 + leer("db/migration/V52__tesoreria_egresos_traslados.sql") + "\n"
-                + leer("db/migration/V53__terceros_categorias_soportes.sql");
+                + leer("db/migration/V53__terceros_categorias_soportes.sql")
+                + leer("db/migration/V54__gastos_obligaciones_y_pagos.sql");
         // Sin comentarios SQL: V2 tiene un ";" dentro de un comentario que cortaba el bloque INSERT.
         sql = sql.replaceAll("(?m)--[^\\n]*", "");
         Set<String> nombres = new HashSet<>();
