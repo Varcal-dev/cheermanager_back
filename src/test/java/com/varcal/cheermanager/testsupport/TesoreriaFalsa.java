@@ -25,6 +25,8 @@ public final class TesoreriaFalsa {
     public final List<MetodoPagoCuenta> mapeos = new ArrayList<>();
     public final List<MovimientoDinero> movimientos = new ArrayList<>();
     public final List<MetodoPago> metodos = new ArrayList<>();
+    public final List<com.varcal.cheermanager.Models.Gastos.Tercero> terceros = new ArrayList<>();
+    public final List<com.varcal.cheermanager.Models.Gastos.CategoriaGasto> categorias = new ArrayList<>();
     public final TesoreriaService servicio;
     private int seq = 1;
 
@@ -73,7 +75,11 @@ public final class TesoreriaFalsa {
                 .on("findAll", a -> metodos)
                 .on("findById", a -> metodos.stream().filter(m -> m.getId().equals(a[0])).findFirst())
                 .on("existsById", a -> metodos.stream().anyMatch(m -> m.getId().equals(a[0]))));
-        servicio = new TesoreriaService(cuentaRepo, mapeoRepo, movRepo, metodoRepo, caja);
+        var terceroRepo = Fakes.proxy(com.varcal.cheermanager.repository.Gastos.TerceroRepository.class, new Repo()
+                .on("findById", a -> terceros.stream().filter(t -> t.getId().equals(a[0])).findFirst()));
+        var categoriaRepo = Fakes.proxy(com.varcal.cheermanager.repository.Gastos.CategoriaGastoRepository.class, new Repo()
+                .on("findById", a -> categorias.stream().filter(c -> c.getId().equals(a[0])).findFirst()));
+        servicio = new TesoreriaService(cuentaRepo, mapeoRepo, movRepo, metodoRepo, caja, terceroRepo, categoriaRepo);
         if (sembrar) servicio.sembrarCuentasPorDefecto();
     }
 

@@ -14,6 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.varcal.cheermanager.DTO.Comunes.PaginaDTO;
 import com.varcal.cheermanager.Models.Financiero.MetodoPago;
+import com.varcal.cheermanager.Models.Gastos.CategoriaGasto;
+import com.varcal.cheermanager.Models.Gastos.Tercero;
 import com.varcal.cheermanager.Models.Tesoreria.CuentaDinero;
 import com.varcal.cheermanager.Models.Tesoreria.MetodoPagoCuenta;
 import com.varcal.cheermanager.Models.Tesoreria.MovimientoDinero;
@@ -21,6 +23,8 @@ import com.varcal.cheermanager.Service.Caja.CajaService;
 import com.varcal.cheermanager.Service.Clubes.SuscripcionService;
 import com.varcal.cheermanager.Service.Financiero.FacturaService;
 import com.varcal.cheermanager.repository.Financiero.MetodoPagoRepository;
+import com.varcal.cheermanager.repository.Gastos.CategoriaGastoRepository;
+import com.varcal.cheermanager.repository.Gastos.TerceroRepository;
 import com.varcal.cheermanager.repository.Tesoreria.CuentaDineroRepository;
 import com.varcal.cheermanager.repository.Tesoreria.MetodoPagoCuentaRepository;
 import com.varcal.cheermanager.repository.Tesoreria.MovimientoDineroRepository;
@@ -49,7 +53,10 @@ public class TesoreriaService {
     }
 
     public record EgresoRequest(Integer cuentaId, BigDecimal monto, LocalDate fecha, String concepto,
-                                String referencia) {
+                                String referencia, Integer terceroId, Integer categoriaId) {
+        public EgresoRequest(Integer cuentaId, BigDecimal monto, LocalDate fecha, String concepto, String referencia) {
+            this(cuentaId, monto, fecha, concepto, referencia, null, null);
+        }
     }
 
     public record TrasladoRequest(Integer cuentaOrigenId, Integer cuentaDestinoId, BigDecimal monto, LocalDate fecha,
@@ -66,7 +73,8 @@ public class TesoreriaService {
     public record MovimientoDTO(Integer id, Integer cuentaId, String cuentaNombre, String tipo, BigDecimal monto,
                                 LocalDate fecha, String concepto, String origenTipo, Integer origenId,
                                 boolean anulado, String clase, String referencia, String motivoAnulacion,
-                                Integer enlaceId) {
+                                Integer enlaceId, Integer terceroId, String terceroNombre, Integer categoriaId,
+                                String categoriaNombre) {
     }
 
     private final CuentaDineroRepository cuentas;
@@ -74,10 +82,15 @@ public class TesoreriaService {
     private final MovimientoDineroRepository movimientos;
     private final MetodoPagoRepository metodos;
     private final CajaService caja;
+    private final TerceroRepository terceros;
+    private final CategoriaGastoRepository categorias;
 
     public TesoreriaService(CuentaDineroRepository cuentas, MetodoPagoCuentaRepository mapeos,
-                            MovimientoDineroRepository movimientos, MetodoPagoRepository metodos, CajaService caja) {
+                            MovimientoDineroRepository movimientos, MetodoPagoRepository metodos, CajaService caja,
+                            TerceroRepository terceros, CategoriaGastoRepository categorias) {
         this.caja = caja;
+        this.terceros = terceros;
+        this.categorias = categorias;
         this.cuentas = cuentas;
         this.mapeos = mapeos;
         this.movimientos = movimientos;
@@ -257,13 +270,28 @@ public class TesoreriaService {
         var page = movimientos.buscar(cuentaId, d, h, PageRequest.of(Math.max(pagina, 0), size));
         Map<Integer, String> nombres = new HashMap<>();
         cuentas.findAll().forEach(c -> nombres.put(c.getId(), c.getNombre()));
-        return PaginaDTO.de(page, lista -> lista.stream().map(m -> aDto(m, nombres.get(m.getCuentaId()))).toList());
+        Map<Integer, String> tc = new HashMap<>();
+        Map<Integer, String> cc = new HashMap<>();
+        return PaginaDTO.de(page, lista -> lista.stream()
+                .map(m -> conNombres(aDto(m, nombres.get(m.getCuentaId())), tc, cc)).toList());
     }
 
     private static MovimientoDTO aDto(MovimientoDinero m, String cuentaNombre) {
         return new MovimientoDTO(m.getId(), m.getCuentaId(), cuentaNombre, m.getTipo(), m.getMonto(), m.getFecha(),
                 m.getConcepto(), m.getOrigenTipo(), m.getOrigenId(), Boolean.TRUE.equals(m.getAnulado()),
-                m.getClase(), m.getReferencia(), m.getMotivoAnulacion(), m.getEnlaceId());
+                m.getClase(), m.getReferencia(), m.getMotivoAnulacion(), m.getEnlaceId(),
+                m.getTerceroId(), null, m.getCategoriaId(), null);
+    }
+
+    /** Agrega los nombres de tercero y categoria (consultas por id, filtradas por club). */
+    private MovimientoDTO conNombres(MovimientoDTO d, Map<Integer, String> tercerosCache, Map<Integer, String> categoriasCache) {
+        String t = d.terceroId() == null ? null : tercerosCache.computeIfAbsent(d.terceroId(),
+                id -> terceros.findById(id).map(Tercero::getNombre).orElse(null));
+        String c = d.categoriaId() == null ? null : categoriasCache.computeIfAbsent(d.categoriaId(),
+                id -> categorias.findById(id).map(CategoriaGasto::getNombre).orElse(null));
+        return new MovimientoDTO(d.id(), d.cuentaId(), d.cuentaNombre(), d.tipo(), d.monto(), d.fecha(), d.concepto(),
+                d.origenTipo(), d.origenId(), d.anulado(), d.clase(), d.referencia(), d.motivoAnulacion(), d.enlaceId(),
+                d.terceroId(), t, d.categoriaId(), c);
     }
 
     // ---------------- Egresos y traslados (1.2) ----------------
@@ -280,8 +308,21 @@ public class TesoreriaService {
         MovimientoDinero m = nuevoManual(cuenta, MovimientoDinero.EGRESO, monto, fecha, concepto,
                 MovimientoDinero.CLASE_EGRESO, MovimientoDinero.ORIGEN_EGRESO);
         m.setReferencia(recortar(req.referencia(), 100));
+        if (req.terceroId() != null) {
+            Tercero t = terceros.findById(req.terceroId())
+                    .orElseThrow(() -> new IllegalArgumentException("El tercero no existe en este club"));
+            if (!Boolean.TRUE.equals(t.getActivo())) throw new IllegalArgumentException("El tercero «" + t.getNombre() + "» está inactivo");
+            m.setTerceroId(t.getId());
+        }
+        if (req.categoriaId() != null) {
+            CategoriaGasto c = categorias.findById(req.categoriaId())
+                    .orElseThrow(() -> new IllegalArgumentException("La categoría no existe en este club"));
+            if (!Boolean.TRUE.equals(c.getActiva())) throw new IllegalArgumentException("La categoría «" + c.getNombre() + "» está inactiva");
+            m.setCategoriaId(c.getId());
+        }
         m = movimientos.save(m);
-        return new Resultado(List.of(aDto(m, cuenta.getNombre())), avisoSaldoNegativo(cuenta.getId()));
+        return new Resultado(List.of(conNombres(aDto(m, cuenta.getNombre()), new HashMap<>(), new HashMap<>())),
+                avisoSaldoNegativo(cuenta.getId()));
     }
 
     /** Traslado entre dos cuentas del club: dos movimientos enlazados que no cuentan como ingreso ni gasto. */

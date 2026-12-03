@@ -73,6 +73,7 @@ public class ClubService {
     private final CategoriaNivelRepository categoriaNivelRepository;
     private final EstadoCategoriaNivelRepository estadoCategoriaNivelRepository;
     private final com.varcal.cheermanager.Service.Tesoreria.TesoreriaService tesoreria;
+    private final com.varcal.cheermanager.Service.Gastos.CategoriaGastoService categoriasGasto;
 
     public ClubService(ClubRepository clubRepository, RolRepository rolRepository,
             PermisoRepository permisoRepository, UserRepository userRepository,
@@ -81,8 +82,10 @@ public class ClubService {
             DivisionRepository divisionRepository, PlanSaasRepository planSaasRepository,
             TipoPlanPagoRepository tipoPlanPagoRepository, CategoriaNivelRepository categoriaNivelRepository,
             EstadoCategoriaNivelRepository estadoCategoriaNivelRepository,
-            com.varcal.cheermanager.Service.Tesoreria.TesoreriaService tesoreria) {
+            com.varcal.cheermanager.Service.Tesoreria.TesoreriaService tesoreria,
+            com.varcal.cheermanager.Service.Gastos.CategoriaGastoService categoriasGasto) {
         this.tesoreria = tesoreria;
+        this.categoriasGasto = categoriasGasto;
         this.tipoPlanPagoRepository = tipoPlanPagoRepository;
         this.categoriaNivelRepository = categoriaNivelRepository;
         this.estadoCategoriaNivelRepository = estadoCategoriaNivelRepository;
@@ -197,6 +200,9 @@ public class ClubService {
 
         // Tesoreria (F1 1.1): Caja general (efectivo) y Banco principal (el resto de metodos), editables.
         tesoreria.sembrarCuentasPorDefecto();
+
+        // Categorias de gasto base (F1 1.3), editables.
+        categoriasGasto.sembrarPorDefecto();
 
         // Plantilla inicial EDITABLE (por defecto si): evita que el club arranque con pantallas vacias.
         // Son nombres genericos de ejemplo; cada club los renombra o borra segun su federacion/liga.
