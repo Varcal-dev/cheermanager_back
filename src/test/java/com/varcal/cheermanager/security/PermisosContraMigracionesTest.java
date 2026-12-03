@@ -4,16 +4,22 @@ package com.varcal.cheermanager.security;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -26,74 +32,257 @@ import org.springframework.web.bind.annotation.RestController;
 import com.varcal.cheermanager.Utils.RequiresPermission;
 
 /**
- * Cada nombre usado en @RequiresPermission debe existir en los datos iniciales (migracion V2). Si no existe,
- * ese endpoint devuelve 403 a TODOS (incluido el administrador) y nadie lo nota hasta usarlo: asi se detecto
+ * Verifica que cada permiso utilizado en @RequiresPermission
+ * exista en alguna migracion Flyway.
+ *
+ * Si un permiso no existe, el endpoint puede devolver 403
+ * incluso al administrador.
+ *
+ * Esta prueba detecta inconsistencias como:
  * "ASIGNAR_PERMISO" (codigo) vs "asignar_permiso" (datos).
  */
 class PermisosContraMigracionesTest {
 
-    private static String leer(String recurso) throws Exception {
-        try (InputStream in = PermisosContraMigracionesTest.class.getClassLoader().getResourceAsStream(recurso)) {
-            assertTrue(in != null, "no se encuentra " + recurso);
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        }
+    private static final Path MIGRACIONES = Path.of(
+            System.getProperty("user.dir"),
+            "src/main/resources/db/migration");
+
+    private static final Pattern VERSIONADA =
+            Pattern.compile("V(\\d+)__.+\\.sql");
+
+    private static final Pattern INSERT_PERMISOS =
+            Pattern.compile(
+                    "INSERT\\s+(?:IGNORE\\s+)?INTO\\s+permisos\\s*"
+                    + "\\(nombre\\)\\s*VALUES(.*?);",
+                    Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+
+    private static final Pattern NOMBRE_PERMISO =
+            Pattern.compile("\\('([^']+)'\\)");
+
+    private static int version(Path archivo) {
+        Matcher matcher = VERSIONADA.matcher(
+                archivo.getFileName().toString());
+
+        return matcher.matches()
+                ? Integer.parseInt(matcher.group(1))
+                : Integer.MAX_VALUE;
     }
 
-    /** Nombres declarados en `INSERT IGNORE INTO permisos (nombre) VALUES ... ;` de V2. */
-    private static Set<String> permisosDeLosDatos() throws Exception {
-        // V2 (catalogo inicial) + migraciones posteriores que agregan permisos
-        // (V6: acceder_portal; V9: gestionar_recordatorios_mora).
-        String sql = leer("db/migration/V2__datos_iniciales.sql") + "\n"
-                + leer("db/migration/V6__portal_acudiente_deportista_y_solicitudes.sql") + "\n"
-                + leer("db/migration/V9__recordatorios_mora.sql") + "\n"
-                + leer("db/migration/V13__permisos_importar_exportar.sql") + "\n"
-                + leer("db/migration/V15__caja_y_conciliacion.sql") + "\n"
-                + leer("db/migration/V19__aceptacion_legal.sql") + "\n"
-                + leer("db/migration/V20__permiso_exportar_datos_titular.sql") + "\n"
-                + leer("db/migration/V21__anonimizacion_titulares.sql") + "\n"
-                + leer("db/migration/V32__comunicados_y_calendario.sql") + "\n"
-                + leer("db/migration/V34__lesiones_y_retorno.sql") + "\n"
-                + leer("db/migration/V36__interesados.sql") + "\n"
-                + leer("db/migration/V37__sedes_y_espacios.sql") + "\n"
-                + leer("db/migration/V38__viajes_competencia.sql") + "\n"
-                + leer("db/migration/V45__facturacion_electronica_base.sql") + "\n"
-                + leer("db/migration/V46__pagos_wompi_suscripcion.sql");
-        // Sin comentarios SQL: V2 tiene un ";" dentro de un comentario ("...concreto; plural = ...") que cortaba el
-        // bloque INSERT y dejaba ~28 permisos reales fuera del catalogo, haciendo fallar esta prueba.
-        sql = sql.replaceAll("(?m)--[^\\n]*", "");
-        Set<String> nombres = new HashSet<>();
-        Matcher bloque = Pattern.compile("INSERT\\s+IGNORE\\s+INTO\\s+permisos\\s*\\(nombre\\)\\s*VALUES(.*?);",
-                Pattern.CASE_INSENSITIVE | Pattern.DOTALL).matcher(sql);
-        while (bloque.find()) {
-            Matcher n = Pattern.compile("\\('([^']+)'\\)").matcher(bloque.group(1));
-            while (n.find()) nombres.add(n.group(1));
+    /**
+     * Lee los permisos declarados en todas las migraciones Flyway.
+     *
+     * El mapa origenesPorPermiso relaciona cada permiso con los
+     * archivos SQL donde fue declarado.
+     */
+    private static Set<String> permisosDeLosDatos(
+            Map<String, List<String>> origenesPorPermiso)
+            throws Exception {
+
+        List<Path> archivos;
+
+        try (Stream<Path> rutas = Files.list(MIGRACIONES)) {
+            archivos = rutas
+                    .filter(p -> VERSIONADA.matcher(
+                            p.getFileName().toString()).matches())
+                    .sorted(Comparator.comparingInt(
+                            PermisosContraMigracionesTest::version))
+                    .toList();
         }
+
+        assertFalse(
+                archivos.isEmpty(),
+                "No se encontraron migraciones Flyway");
+
+        assertTrue(
+                archivos.stream().anyMatch(p -> version(p) == 2),
+                "Falta la migracion V2");
+
+        // Flyway no permite dos migraciones con la misma version.
+        Set<Integer> versiones = new HashSet<>();
+
+        for (Path archivo : archivos) {
+            int v = version(archivo);
+
+            assertTrue(
+                    versiones.add(v),
+                    "Version Flyway duplicada: V" + v);
+        }
+
+        Set<String> nombres = new HashSet<>();
+
+        origenesPorPermiso.clear();
+
+        for (Path archivo : archivos) {
+
+            String sql = Files.readString(
+                    archivo,
+                    StandardCharsets.UTF_8);
+
+            // Elimina comentarios SQL de una sola linea.
+            // Se evita que un punto y coma dentro de un comentario
+            // corte prematuramente el bloque INSERT.
+            sql = sql.replaceAll("(?m)--[^\\n]*", "");
+
+            String origen = archivo.getFileName().toString();
+
+            Matcher bloque = INSERT_PERMISOS.matcher(sql);
+
+            while (bloque.find()) {
+
+                Matcher matcherNombre =
+                        NOMBRE_PERMISO.matcher(bloque.group(1));
+
+                while (matcherNombre.find()) {
+
+                    String nombre = matcherNombre.group(1);
+
+                    nombres.add(nombre);
+
+                    origenesPorPermiso
+                            .computeIfAbsent(
+                                    nombre,
+                                    key -> new ArrayList<>())
+                            .add(origen);
+                }
+            }
+        }
+
         return nombres;
     }
 
-    private static Set<String> permisosUsadosEnCodigo() throws Exception {
-        ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
-        scanner.addIncludeFilter(new AnnotationTypeFilter(RestController.class));
-        Set<String> usados = new TreeSet<>();
-        for (BeanDefinition bd : scanner.findCandidateComponents("com.varcal.cheermanager")) {
-            Class<?> c = Class.forName(bd.getBeanClassName());
-            for (Method m : c.getDeclaredMethods()) {
-                if (!AnnotatedElementUtils.hasAnnotation(m, RequestMapping.class)) continue;
-                RequiresPermission rp = m.getAnnotation(RequiresPermission.class);
-                if (rp != null) usados.add(rp.value());
+    /**
+     * Obtiene los permisos utilizados en metodos de controladores REST.
+     *
+     * Cada permiso se relaciona con los endpoints que lo utilizan,
+     * para facilitar el diagnostico cuando falta en las migraciones.
+     */
+    private static Map<String, List<String>>
+            permisosUsadosEnCodigo() throws Exception {
+
+        ClassPathScanningCandidateComponentProvider scanner =
+                new ClassPathScanningCandidateComponentProvider(false);
+
+        scanner.addIncludeFilter(
+                new AnnotationTypeFilter(RestController.class));
+
+        Map<String, List<String>> usados =
+                new LinkedHashMap<>();
+
+        for (BeanDefinition bd :
+                scanner.findCandidateComponents(
+                        "com.varcal.cheermanager")) {
+
+            Class<?> clase =
+                    Class.forName(bd.getBeanClassName());
+
+            for (Method metodo : clase.getDeclaredMethods()) {
+
+                if (!AnnotatedElementUtils.hasAnnotation(
+                        metodo, RequestMapping.class)) {
+                    continue;
+                }
+
+                RequiresPermission rp =
+                        AnnotatedElementUtils.findMergedAnnotation(
+                                metodo,
+                                RequiresPermission.class);
+
+                if (rp == null) {
+                    continue;
+                }
+
+                String permiso = rp.value();
+
+                String endpoint =
+                        clase.getSimpleName()
+                        + "."
+                        + metodo.getName()
+                        + "()";
+
+                usados.computeIfAbsent(
+                        permiso,
+                        key -> new ArrayList<>())
+                        .add(endpoint);
             }
         }
+
         return usados;
     }
 
-    @Test
-    void todoPermisoUsadoEnCodigoExisteEnLosDatosIniciales() throws Exception {
-        Set<String> enDatos = permisosDeLosDatos();
-        assertFalse(enDatos.isEmpty(), "no se pudo leer la lista de permisos de V2");
-        List<String> faltan = new ArrayList<>();
-        for (String p : permisosUsadosEnCodigo()) {
-            if (!enDatos.contains(p)) faltan.add(p);
+    /**
+     * Busca una posible coincidencia ignorando mayusculas/minusculas.
+     * No corrige automaticamente el permiso.
+     */
+    private static String posibleCoincidencia(
+            String permiso,
+            Set<String> permisosEnDatos) {
+
+        String normalizado =
+                permiso.toLowerCase(Locale.ROOT);
+
+        for (String existente : permisosEnDatos) {
+
+            if (existente.toLowerCase(Locale.ROOT)
+                    .equals(normalizado)) {
+                return existente;
+            }
         }
-        assertTrue(faltan.isEmpty(), "Permisos usados en @RequiresPermission que NO existen en V2: " + faltan);
+
+        return null;
+    }
+
+    @Test
+    void todoPermisoUsadoEnCodigoExisteEnAlgunaMigracion()
+            throws Exception {
+
+        Map<String, List<String>> usados =
+                permisosUsadosEnCodigo();
+
+        Map<String, List<String>> origenesPorPermiso =
+                new LinkedHashMap<>();
+
+        Set<String> enDatos =
+                permisosDeLosDatos(origenesPorPermiso);
+
+        assertFalse(
+                enDatos.isEmpty(),
+                "No se pudieron leer permisos de las migraciones");
+
+        List<String> faltan = new ArrayList<>();
+
+        for (String permiso : usados.keySet()) {
+
+            if (!enDatos.contains(permiso)) {
+                faltan.add(permiso);
+            }
+        }
+
+        StringBuilder mensaje = new StringBuilder();
+
+        for (String permiso : faltan) {
+
+            mensaje.append("\n- ")
+                    .append(permiso)
+                    .append("\n  Usado en: ")
+                    .append(usados.get(permiso));
+
+            String similar =
+                    posibleCoincidencia(permiso, enDatos);
+
+            if (similar != null) {
+
+                mensaje.append("\n  Posible coincidencia: ")
+                        .append(similar);
+
+                mensaje.append("\n  Declarado en: ")
+                        .append(origenesPorPermiso.get(similar));
+            }
+        }
+
+        assertTrue(
+                faltan.isEmpty(),
+                "Permisos usados en codigo que no existen "
+                + "en ninguna migracion:"
+                + mensaje);
     }
 }
