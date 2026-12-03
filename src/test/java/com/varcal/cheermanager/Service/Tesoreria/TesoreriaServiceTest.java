@@ -264,4 +264,55 @@ class TesoreriaServiceTest {
         cerrados.add(HOY);
         assertThrows(IllegalStateException.class, () -> t.servicio.anularMovimiento(e.movimientos().get(0).id(), "Se anula luego"));
     }
+
+    // ---------------- 1.3: tercero y categoria en el egreso ----------------
+
+    private static com.varcal.cheermanager.Models.Gastos.Tercero tercero(TesoreriaFalsa t, int id, boolean activo) {
+        var x = new com.varcal.cheermanager.Models.Gastos.Tercero();
+        x.setId(id);
+        x.setNombre("Proveedor " + id);
+        x.setActivo(activo);
+        t.terceros.add(x);
+        return x;
+    }
+
+    private static com.varcal.cheermanager.Models.Gastos.CategoriaGasto categoria(TesoreriaFalsa t, int id, boolean activa) {
+        var x = new com.varcal.cheermanager.Models.Gastos.CategoriaGasto();
+        x.setId(id);
+        x.setNombre("Categoria " + id);
+        x.setActiva(activa);
+        t.categorias.add(x);
+        return x;
+    }
+
+    @Test
+    void elEgresoGuardaTerceroYCategoriaConSusNombres() {
+        TesoreriaFalsa t = new TesoreriaFalsa(true);
+        tercero(t, 7, true);
+        categoria(t, 9, true);
+        int caja = t.cuenta("Caja general").getId();
+        var r = t.servicio.registrarEgreso(new TesoreriaService.EgresoRequest(caja, new BigDecimal("1000"), HOY, "Insumos", null, 7, 9));
+        var d = r.movimientos().get(0);
+        assertEquals(7, d.terceroId());
+        assertEquals("Proveedor 7", d.terceroNombre());
+        assertEquals("Categoria 9", d.categoriaNombre());
+    }
+
+    @Test
+    void terceroOCategoriaDeOtroClubOInactivosSeRechazan() {
+        TesoreriaFalsa t = new TesoreriaFalsa(true);
+        tercero(t, 7, false);
+        categoria(t, 9, false);
+        int caja = t.cuenta("Caja general").getId();
+        // id inexistente en este club (en produccion el filtro de tenant lo oculta igual)
+        assertThrows(IllegalArgumentException.class, () -> t.servicio.registrarEgreso(
+                new TesoreriaService.EgresoRequest(caja, new BigDecimal("1000"), HOY, "x", null, 99, null)));
+        assertThrows(IllegalArgumentException.class, () -> t.servicio.registrarEgreso(
+                new TesoreriaService.EgresoRequest(caja, new BigDecimal("1000"), HOY, "x", null, null, 99)));
+        assertThrows(IllegalArgumentException.class, () -> t.servicio.registrarEgreso(
+                new TesoreriaService.EgresoRequest(caja, new BigDecimal("1000"), HOY, "x", null, 7, null)));
+        assertThrows(IllegalArgumentException.class, () -> t.servicio.registrarEgreso(
+                new TesoreriaService.EgresoRequest(caja, new BigDecimal("1000"), HOY, "x", null, null, 9)));
+        assertTrue(t.movimientos.isEmpty(), "ningun egreso debe quedar guardado");
+    }
 }

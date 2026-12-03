@@ -80,6 +80,13 @@ public class MovimientoDinero {
     @Column(name = "anulado_por")
     private Integer anuladoPor;
 
+    /** Egresos (1.2): a quien se le pago y en que categoria de gasto, ambos opcionales. */
+    @Column(name = "tercero_id")
+    private Integer terceroId;
+
+    @Column(name = "categoria_id")
+    private Integer categoriaId;
+
     @Column(name = "anulado", nullable = false)
     private Boolean anulado = Boolean.FALSE;
 

@@ -54,6 +54,37 @@ public class FileStorageService {
         return carpeta + "/" + nombreArchivo;
     }
 
+    /** Formatos de soporte contable aceptados (PDF e imagenes), por firma de bytes. */
+    public record Detectado(String extension, String mime) {
+    }
+
+    /**
+     * Guarda bytes ya validados por el llamador bajo uploads/{carpeta}/{uuid}.{extension}. El nombre lo genera el
+     * servidor (nunca el cliente) y la ruta se confina a uploads.
+     */
+    public String guardarBytes(byte[] contenido, String carpeta, String extension) throws IOException {
+        if (contenido == null || contenido.length == 0) throw new RuntimeException("El archivo está vacío");
+        if (extension == null || !extension.matches("[a-z0-9]{2,5}")) throw new RuntimeException("Extensión no válida");
+        Path dirPath = resolverDentroDeUploads(carpeta);
+        Files.createDirectories(dirPath);
+        String nombre = UUID.randomUUID() + "." + extension;
+        Files.write(dirPath.resolve(nombre), contenido);
+        return carpeta + "/" + nombre;
+    }
+
+    /** Reconoce PDF, JPEG, PNG o WebP por los primeros bytes. null si es otra cosa (ejecutables, HTML, GIF, etc.). */
+    public static Detectado detectarSoporte(byte[] b) {
+        if (b == null) return null;
+        if (b.length >= 5 && b[0] == '%' && b[1] == 'P' && b[2] == 'D' && b[3] == 'F' && b[4] == '-') {
+            return new Detectado("pdf", "application/pdf");
+        }
+        Formato f = detectarFormato(b);
+        if (f == Formato.JPEG) return new Detectado("jpg", "image/jpeg");
+        if (f == Formato.PNG) return new Detectado("png", "image/png");
+        if (f == Formato.WEBP) return new Detectado("webp", "image/webp");
+        return null;
+    }
+
     public void eliminarFoto(String rutaArchivo) throws IOException {
         if (rutaArchivo == null || rutaArchivo.isEmpty()) {
             return;
