@@ -18,6 +18,7 @@ import com.varcal.cheermanager.Service.File.FileStorageService;
 import com.varcal.cheermanager.Service.Financiero.FacturaService;
 import com.varcal.cheermanager.Tenant.TenantContext;
 import com.varcal.cheermanager.repository.Gastos.SoporteRepository;
+import com.varcal.cheermanager.repository.Gastos.ObligacionRepository;
 import com.varcal.cheermanager.repository.Gastos.TerceroRepository;
 import com.varcal.cheermanager.repository.Tesoreria.MovimientoDineroRepository;
 
@@ -38,10 +39,13 @@ public class SoporteService {
     private final SoporteRepository soportes;
     private final TerceroRepository terceros;
     private final MovimientoDineroRepository movimientos;
+    private final ObligacionRepository obligaciones;
     private final FileStorageService archivos;
 
     public SoporteService(SoporteRepository soportes, TerceroRepository terceros,
-                          MovimientoDineroRepository movimientos, FileStorageService archivos) {
+                          MovimientoDineroRepository movimientos, ObligacionRepository obligaciones,
+                          FileStorageService archivos) {
+        this.obligaciones = obligaciones;
         this.soportes = soportes;
         this.terceros = terceros;
         this.movimientos = movimientos;
@@ -133,12 +137,14 @@ public class SoporteService {
     }
 
     private boolean existe(String tipo, Integer id) {
-        return Soporte.TERCERO.equals(tipo) ? terceros.existsById(id) : movimientos.existsById(id);
+        if (Soporte.TERCERO.equals(tipo)) return terceros.existsById(id);
+        if (Soporte.OBLIGACION.equals(tipo)) return obligaciones.existsById(id);
+        return movimientos.existsById(id);
     }
 
     private static String validarTipo(String tipo) {
         String t = tipo == null ? "" : tipo.trim().toUpperCase();
-        if (!Soporte.TERCERO.equals(t) && !Soporte.MOVIMIENTO.equals(t)) throw new IllegalArgumentException("Tipo de soporte no válido");
+        if (!Soporte.TERCERO.equals(t) && !Soporte.MOVIMIENTO.equals(t) && !Soporte.OBLIGACION.equals(t)) throw new IllegalArgumentException("Tipo de soporte no válido");
         return t;
     }
 
