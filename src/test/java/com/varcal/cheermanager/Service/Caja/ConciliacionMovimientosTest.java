@@ -57,6 +57,7 @@ class ConciliacionMovimientosTest {
         var s = r.sugerencias().get(0);
         assertEquals(e.getId(), s.movimientoId());
         assertNull(s.pagoId());
+        assertTrue(s.detalleMovimiento().startsWith("Arriendo"));
         assertEquals(0, new BigDecimal("-50000").compareTo(s.valor()));
         assertEquals("REFERENCIA", s.criterio());
         assertTrue(r.lineasSinPago().isEmpty());

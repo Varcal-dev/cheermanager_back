@@ -51,12 +51,15 @@ public class ConciliacionService {
             LocalDateTime conciliadoEn) {
     }
 
-    /** Sugerencia de cruce: con un pago (pagoId) o con un movimiento de dinero (movimientoId); valor con signo del extracto. */
+    /**
+     * Sugerencia de cruce: con un pago (pagoId) o con un movimiento de dinero (movimientoId, con su concepto y cuenta en
+     * detalleMovimiento); valor con el signo del extracto.
+     */
     public record Sugerencia(int fila, LocalDate fecha, BigDecimal valor, String descripcion, String referencia,
-            Integer pagoId, String criterio, int diasDiferencia, Integer movimientoId) {
+            Integer pagoId, String criterio, int diasDiferencia, Integer movimientoId, String detalleMovimiento) {
         public Sugerencia(int fila, LocalDate fecha, BigDecimal valor, String descripcion, String referencia,
                 Integer pagoId, String criterio, int diasDiferencia) {
-            this(fila, fecha, valor, descripcion, referencia, pagoId, criterio, diasDiferencia, null);
+            this(fila, fecha, valor, descripcion, referencia, pagoId, criterio, diasDiferencia, null, null);
         }
     }
 
@@ -346,7 +349,7 @@ public class ConciliacionService {
             }
             ConciliacionMatcher.Resultado r = ConciliacionMatcher.cruzar(positivas, candidatos, ventana);
             for (ConciliacionMatcher.Coincidencia c : r.coincidencias()) {
-                sugerencias.add(sugerencia(porLinea.get(c.indiceLinea()), textos, 1, c, true));
+                sugerencias.add(sugerencia(porLinea.get(c.indiceLinea()), textos, 1, c, true, null));
             }
             r.pagosSinLinea().forEach(id -> sinLinea.add(fila(porId.get(id))));
             Set<Integer> sin = new java.util.HashSet<>(r.lineasSinPago());
@@ -401,7 +404,10 @@ public class ConciliacionService {
         } else {
             ConciliacionMatcher.Resultado r = ConciliacionMatcher.cruzar(lineas, cand, ventana);
             for (ConciliacionMatcher.Coincidencia c : r.coincidencias()) {
-                sugerencias.add(sugerencia(porLinea.get(c.indiceLinea()), textos, tipo.equals(MovimientoDinero.EGRESO) ? -1 : 1, c, false));
+                MovimientoDinero m = movs.stream().filter(x -> x.getId() == c.pagoId()).findFirst().orElseThrow();
+                CuentaDinero cu = cs.get(m.getCuentaId());
+                String detalle = m.getConcepto() + (cu == null ? "" : " · " + cu.getNombre());
+                sugerencias.add(sugerencia(porLinea.get(c.indiceLinea()), textos, tipo.equals(MovimientoDinero.EGRESO) ? -1 : 1, c, false, detalle));
                 usados.add(c.pagoId());
             }
             sin.addAll(r.lineasSinPago());
@@ -417,11 +423,11 @@ public class ConciliacionService {
     }
 
     private static Sugerencia sugerencia(ConciliacionMatcher.Linea l, Map<Integer, String[]> textos, int signo,
-            ConciliacionMatcher.Coincidencia c, boolean conPago) {
+            ConciliacionMatcher.Coincidencia c, boolean conPago, String detalle) {
         String[] t = textos.get(l.indice());
         BigDecimal valor = signo < 0 ? l.monto().negate() : l.monto();
         return new Sugerencia(l.indice(), l.fecha(), valor, t[0], t[1], conPago ? c.pagoId() : null, c.criterio(),
-                c.diasDiferencia(), conPago ? null : c.pagoId());
+                c.diasDiferencia(), conPago ? null : c.pagoId(), conPago ? null : detalle);
     }
 
     private static boolean vacia(String[] f) {
