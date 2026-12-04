@@ -24,6 +24,9 @@ public class Obligacion {
     public static final String CUENTA_COBRO = "CUENTA_COBRO";
     public static final String RECIBO = "RECIBO";
     public static final String SIN_SOPORTE = "SIN_SOPORTE";
+    public static final String APROBADA = "APROBADA";
+    public static final String PENDIENTE = "PENDIENTE";
+    public static final String RECHAZADA = "RECHAZADA";
     public static final java.util.List<String> TIPOS_SOPORTE =
             java.util.List.of(FACTURA_ELECTRONICA, DOCUMENTO_SOPORTE, CUENTA_COBRO, RECIBO, SIN_SOPORTE);
 
@@ -83,6 +86,23 @@ public class Obligacion {
 
     @Column(name = "anulada_en")
     private LocalDateTime anuladaEn;
+
+    /** Si nacio de una plantilla recurrente: cual y de que periodo (YYYY-MM). Unico por plantilla y periodo. */
+    @Column(name = "recurrente_id")
+    private Integer recurrenteId;
+
+    @Column(name = "periodo", length = 7)
+    private String periodo;
+
+    /** APROBADA (por defecto), PENDIENTE (no se puede pagar) o RECHAZADA. */
+    @Column(name = "estado_aprobacion", nullable = false, length = 10)
+    private String estadoAprobacion = APROBADA;
+
+    @Column(name = "aprobado_por")
+    private Integer aprobadoPor;
+
+    @Column(name = "aprobado_en")
+    private LocalDateTime aprobadoEn;
 
     @Column(name = "creado_por")
     private Integer creadoPor;

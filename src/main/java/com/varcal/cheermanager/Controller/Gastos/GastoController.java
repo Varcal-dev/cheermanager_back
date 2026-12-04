@@ -60,6 +60,19 @@ public class GastoController {
         return service.anular(id, req == null ? null : req.motivo());
     }
 
+    /** Aprobar un gasto recurrente pendiente; puede ajustar los valores antes (solo mientras esta pendiente). */
+    @PostMapping("/{id}/aprobar")
+    @RequiresPermission("aprobar_gasto")
+    public GastoService.ObligacionDTO aprobar(@PathVariable Integer id, @RequestBody(required = false) GastoService.Ajuste ajuste) {
+        return service.aprobar(id, ajuste);
+    }
+
+    @PostMapping("/{id}/rechazar")
+    @RequiresPermission("aprobar_gasto")
+    public GastoService.ObligacionDTO rechazar(@PathVariable Integer id, @RequestBody Anulacion req) {
+        return service.rechazar(id, req == null ? null : req.motivo());
+    }
+
     // ---- Pagos y anticipos ----
 
     @PostMapping("/pagos")

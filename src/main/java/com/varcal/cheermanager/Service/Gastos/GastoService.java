@@ -59,7 +59,7 @@ public class GastoService {
                                 LocalDate fechaVencimiento, BigDecimal subtotal, BigDecimal iva, BigDecimal retenciones,
                                 BigDecimal total, String tipoSoporte, String numeroSoporte, String cufe,
                                 BigDecimal pagado, BigDecimal saldo, String estado, String advertencia, Boolean anulada,
-                                String motivoAnulacion) {
+                                String motivoAnulacion, Integer recurrenteId, String periodo, String estadoAprobacion) {
     }
 
     public record PagoDTO(Integer id, Integer terceroId, String terceroNombre, Integer cuentaId, String tipo,
@@ -119,17 +119,7 @@ public class GastoService {
         }
         o.setFechaEmision(req.fechaEmision());
         o.setFechaVencimiento(req.fechaVencimiento());
-        BigDecimal subtotal = dinero(req.subtotal(), "El subtotal");
-        BigDecimal iva = req.iva() == null ? BigDecimal.ZERO : dinero(req.iva(), "El IVA");
-        BigDecimal ret = req.retenciones() == null ? BigDecimal.ZERO : dinero(req.retenciones(), "Las retenciones");
-        BigDecimal total = subtotal.add(iva).subtract(ret);
-        if (subtotal.signum() <= 0 || total.signum() <= 0) {
-            throw new IllegalArgumentException("El subtotal debe ser mayor a cero y las retenciones no pueden dejar el total en cero o negativo");
-        }
-        o.setSubtotal(subtotal);
-        o.setIva(iva);
-        o.setRetenciones(ret);
-        o.setTotal(total);
+        BigDecimal total = aplicarMontos(o, req.subtotal(), req.iva(), req.retenciones());
         String tipo = req.tipoSoporte() == null ? "" : req.tipoSoporte().trim().toUpperCase();
         if (!Obligacion.TIPOS_SOPORTE.contains(tipo)) throw new IllegalArgumentException("Tipo de soporte no válido");
         String numero = vacioANulo(req.numeroSoporte());
@@ -167,7 +157,7 @@ public class GastoService {
     @Transactional(readOnly = true)
     public PaginaDTO<ObligacionDTO> listar(String q, String estado, Integer terceroId, int pagina, int tamano) {
         String e = estado == null ? "" : estado.trim().toUpperCase();
-        if (!e.isEmpty() && !List.of("PENDIENTE", "PARCIAL", "PAGADA", "VENCIDA", "ANULADA").contains(e)) {
+        if (!e.isEmpty() && !List.of("PENDIENTE", "PARCIAL", "PAGADA", "VENCIDA", "ANULADA", "POR_APROBAR").contains(e)) {
             throw new IllegalArgumentException("Estado no válido");
         }
         String texto = q == null ? "" : q.trim().toLowerCase();
@@ -199,6 +189,45 @@ public class GastoService {
         if (aplicaciones.aplicadoAObligacion(o.getId()).signum() > 0) {
             throw new IllegalArgumentException("El gasto tiene pagos aplicados: anula primero esos pagos");
         }
+        o.setAnulada(Boolean.TRUE);
+        o.setMotivoAnulacion(m);
+        o.setAnuladaPor(FacturaService.usuarioActualId());
+        o.setAnuladaEn(LocalDateTime.now());
+        return aDto(obligaciones.save(o), new Caches());
+    }
+
+    // ---------------- Aprobacion (F1 1.5) ----------------
+
+    /** Quien aprueba puede corregir los valores mientras el gasto esta pendiente; aprobado, el valor queda fijo. */
+    public record Ajuste(BigDecimal subtotal, BigDecimal iva, BigDecimal retenciones) {
+    }
+
+    @Transactional
+    public ObligacionDTO aprobar(Integer id, Ajuste ajuste) {
+        Obligacion o = obligaciones.findByIdForUpdate(id == null ? -1 : id)
+                .orElseThrow(() -> new IllegalArgumentException("Gasto no encontrado"));
+        if (Boolean.TRUE.equals(o.getAnulada()) || !Obligacion.PENDIENTE.equals(o.getEstadoAprobacion())) {
+            throw new IllegalArgumentException("El gasto no está pendiente de aprobación");
+        }
+        if (ajuste != null && ajuste.subtotal() != null) {
+            aplicarMontos(o, ajuste.subtotal(), ajuste.iva(), ajuste.retenciones());
+        }
+        o.setEstadoAprobacion(Obligacion.APROBADA);
+        o.setAprobadoPor(FacturaService.usuarioActualId());
+        o.setAprobadoEn(LocalDateTime.now());
+        return aDto(obligaciones.save(o), new Caches());
+    }
+
+    /** Rechazar deja el gasto anulado con su motivo; el periodo no se vuelve a generar. */
+    @Transactional
+    public ObligacionDTO rechazar(Integer id, String motivo) {
+        String m = FacturaService.validarMotivo(motivo);
+        Obligacion o = obligaciones.findByIdForUpdate(id == null ? -1 : id)
+                .orElseThrow(() -> new IllegalArgumentException("Gasto no encontrado"));
+        if (Boolean.TRUE.equals(o.getAnulada()) || !Obligacion.PENDIENTE.equals(o.getEstadoAprobacion())) {
+            throw new IllegalArgumentException("El gasto no está pendiente de aprobación");
+        }
+        o.setEstadoAprobacion(Obligacion.RECHAZADA);
         o.setAnulada(Boolean.TRUE);
         o.setMotivoAnulacion(m);
         o.setAnuladaPor(FacturaService.usuarioActualId());
@@ -288,6 +317,9 @@ public class GastoService {
             Obligacion o = obligaciones.findByIdForUpdate(en.getKey())
                     .orElseThrow(() -> new IllegalArgumentException("El gasto no existe en este club"));
             if (Boolean.TRUE.equals(o.getAnulada())) throw new IllegalArgumentException("El gasto «" + o.getConcepto() + "» está anulado");
+            if (!Obligacion.APROBADA.equals(o.getEstadoAprobacion())) {
+                throw new IllegalArgumentException("El gasto «" + o.getConcepto() + "» está pendiente de aprobación");
+            }
             if (!o.getTerceroId().equals(pago.getTerceroId())) {
                 throw new IllegalArgumentException("El gasto «" + o.getConcepto() + "» es de otro tercero");
             }
@@ -360,6 +392,22 @@ public class GastoService {
         return t;
     }
 
+    /** Valida y fija subtotal, IVA, retenciones y el total (subtotal + IVA - retenciones) de una obligacion. */
+    static BigDecimal aplicarMontos(Obligacion o, BigDecimal sub, BigDecimal iva, BigDecimal retenciones) {
+        BigDecimal subtotal = dinero(sub, "El subtotal");
+        BigDecimal i = iva == null ? BigDecimal.ZERO : dinero(iva, "El IVA");
+        BigDecimal ret = retenciones == null ? BigDecimal.ZERO : dinero(retenciones, "Las retenciones");
+        BigDecimal total = subtotal.add(i).subtract(ret);
+        if (subtotal.signum() <= 0 || total.signum() <= 0) {
+            throw new IllegalArgumentException("El subtotal debe ser mayor a cero y las retenciones no pueden dejar el total en cero o negativo");
+        }
+        o.setSubtotal(subtotal);
+        o.setIva(i);
+        o.setRetenciones(ret);
+        o.setTotal(total);
+        return total;
+    }
+
     private static BigDecimal dinero(BigDecimal v, String etiqueta) {
         if (v == null || v.signum() < 0 || v.scale() > 2 || v.precision() - v.scale() > 12) {
             throw new IllegalArgumentException(etiqueta + " debe ser un valor positivo con máximo 2 decimales");
@@ -373,7 +421,8 @@ public class GastoService {
     }
 
     static String estado(Obligacion o, BigDecimal pagado, LocalDate hoy) {
-        if (Boolean.TRUE.equals(o.getAnulada())) return "ANULADA";
+        if (Boolean.TRUE.equals(o.getAnulada())) return Obligacion.RECHAZADA.equals(o.getEstadoAprobacion()) ? "RECHAZADA" : "ANULADA";
+        if (Obligacion.PENDIENTE.equals(o.getEstadoAprobacion())) return "POR_APROBAR";
         if (pagado.compareTo(o.getTotal()) >= 0) return "PAGADA";
         if (o.getFechaVencimiento().isBefore(hoy)) return "VENCIDA";
         return pagado.signum() > 0 ? "PARCIAL" : "PENDIENTE";
@@ -406,7 +455,8 @@ public class GastoService {
         return new ObligacionDTO(o.getId(), o.getTerceroId(), t == null ? null : t.getNombre(), o.getCategoriaId(), cat,
                 o.getConcepto(), o.getFechaEmision(), o.getFechaVencimiento(), o.getSubtotal(), o.getIva(),
                 o.getRetenciones(), o.getTotal(), o.getTipoSoporte(), o.getNumeroSoporte(), o.getCufe(), pagado, saldo,
-                estado(o, pagado, SuscripcionService.hoy()), advertencia, anulada, o.getMotivoAnulacion());
+                estado(o, pagado, SuscripcionService.hoy()), advertencia, anulada, o.getMotivoAnulacion(),
+                o.getRecurrenteId(), o.getPeriodo(), o.getEstadoAprobacion());
     }
 
     private PagoDTO aDto(PagoTercero p, Caches c) {
