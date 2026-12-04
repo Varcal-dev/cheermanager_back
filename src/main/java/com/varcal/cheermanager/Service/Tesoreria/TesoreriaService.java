@@ -248,11 +248,20 @@ public class TesoreriaService {
         return movimientos.save(mov);
     }
 
+    /** Un movimiento conciliado con el extracto no se anula: primero se quita la conciliacion (1.6). */
+    static void exigirNoConciliado(MovimientoDinero m) {
+        if (m.getConciliadoEn() != null) {
+            throw new IllegalArgumentException("El movimiento «" + m.getConcepto() + "» ya está conciliado con el extracto. "
+                    + "Quita la conciliación en la pantalla Conciliación y vuelve a intentarlo");
+        }
+    }
+
     /** Anula el movimiento del origen (si existe y sigue vigente). Los cobros anteriores a F1 no tienen movimiento. */
     @Transactional
     public void anularPorOrigen(String origenTipo, Integer origenId) {
         movimientos.findByOrigenTipoAndOrigenId(origenTipo, origenId).ifPresent(m -> {
             if (!Boolean.TRUE.equals(m.getAnulado())) {
+                exigirNoConciliado(m);
                 m.setAnulado(Boolean.TRUE);
                 m.setAnuladoEn(LocalDateTime.now());
                 movimientos.save(m);
@@ -354,9 +363,10 @@ public class TesoreriaService {
     /** Anula el movimiento de un pago a tercero (con el dia de caja abierto si es efectivo). */
     @Transactional
     public void anularMovimientoDePago(Integer movimientoId, String motivo) {
-        MovimientoDinero mov = movimientoId == null ? null : movimientos.findById(movimientoId).orElse(null);
+        MovimientoDinero mov = movimientoId == null ? null : movimientos.findByIdForUpdate(movimientoId).orElse(null);
         if (mov == null) throw new IllegalArgumentException("El movimiento del pago no existe");
         if (Boolean.TRUE.equals(mov.getAnulado())) return;
+        exigirNoConciliado(mov);
         cuentas.findById(mov.getCuentaId()).ifPresent(c -> exigirDiaAbierto(mov.getFecha(), c));
         mov.setAnulado(Boolean.TRUE);
         mov.setAnuladoEn(LocalDateTime.now());
@@ -402,7 +412,7 @@ public class TesoreriaService {
     @Transactional
     public Resultado anularMovimiento(Integer id, String motivo) {
         String m = FacturaService.validarMotivo(motivo);
-        MovimientoDinero mov = id == null ? null : movimientos.findById(id).orElse(null);
+        MovimientoDinero mov = id == null ? null : movimientos.findByIdForUpdate(id).orElse(null);
         if (mov == null) throw new IllegalArgumentException("Movimiento no encontrado");
         if (MovimientoDinero.CLASE_COBRO.equals(mov.getClase())) {
             throw new IllegalArgumentException("Un cobro se anula desde su pago o su abono de viaje, no desde aquí");
@@ -411,13 +421,14 @@ public class TesoreriaService {
             throw new IllegalArgumentException("Un pago a tercero se anula desde Gastos, no desde aquí");
         }
         if (Boolean.TRUE.equals(mov.getAnulado())) throw new IllegalArgumentException("El movimiento ya está anulado");
-        MovimientoDinero hermano = mov.getEnlaceId() == null ? null : movimientos.findById(mov.getEnlaceId()).orElse(null);
+        MovimientoDinero hermano = mov.getEnlaceId() == null ? null : movimientos.findByIdForUpdate(mov.getEnlaceId()).orElse(null);
         Map<Integer, String> nombres = new HashMap<>();
         cuentas.findAll().forEach(c -> nombres.put(c.getId(), c.getNombre()));
         List<MovimientoDinero> patas = new java.util.ArrayList<>();
         patas.add(mov);
         if (hermano != null && !Boolean.TRUE.equals(hermano.getAnulado())) patas.add(hermano);
         for (MovimientoDinero p : patas) {
+            exigirNoConciliado(p);
             cuentas.findById(p.getCuentaId()).ifPresent(c -> exigirDiaAbierto(p.getFecha(), c));
         }
         List<MovimientoDTO> salida = new java.util.ArrayList<>();

@@ -20,7 +20,7 @@ import com.varcal.cheermanager.testsupport.MundoFinanciero;
 class ConciliacionServiceTest {
 
     private final MundoFinanciero w = new MundoFinanciero();
-    private final ConciliacionService servicio = new ConciliacionService(w.pagoRepository, w.facturaRepository);
+    private final ConciliacionService servicio = new ConciliacionService(w.pagoRepository, w.facturaRepository, null, null);
 
     private Pago transferencia() {
         Factura f = w.factura(1, "100000", com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy().plusDays(5));
