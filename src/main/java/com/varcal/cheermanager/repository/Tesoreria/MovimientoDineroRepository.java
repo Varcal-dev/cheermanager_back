@@ -8,8 +8,11 @@ import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+
+import jakarta.persistence.LockModeType;
 
 import com.varcal.cheermanager.Models.Tesoreria.MovimientoDinero;
 
@@ -35,4 +38,19 @@ public interface MovimientoDineroRepository extends JpaRepository<MovimientoDine
             + "and m.fecha >= :desde and m.fecha <= :hasta order by m.fecha desc, m.id desc")
     Page<MovimientoDinero> buscar(@Param("cuentaId") Integer cuentaId, @Param("desde") LocalDate desde,
                                   @Param("hasta") LocalDate hasta, Pageable pageable);
+
+    /** Bloquea la fila: conciliar y anular un movimiento no pueden cruzarse. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select m from MovimientoDinero m where m.id = :id")
+    Optional<MovimientoDinero> findByIdForUpdate(@Param("id") Integer id);
+
+    /**
+     * Movimientos vigentes de cuentas que NO son efectivo que se concilian aqui (1.6). Los cobros de pagos se concilian
+     * en el pago, por eso no entran. Orden estable por fecha e id.
+     */
+    @Query("select m from MovimientoDinero m where m.anulado = false and m.origenTipo <> 'PAGO' "
+            + "and m.fecha >= :desde and m.fecha <= :hasta "
+            + "and m.cuentaId in (select c.id from CuentaDinero c where c.tipo <> 'EFECTIVO') "
+            + "order by m.fecha desc, m.id desc")
+    List<MovimientoDinero> conciliablesEnRango(@Param("desde") LocalDate desde, @Param("hasta") LocalDate hasta);
 }

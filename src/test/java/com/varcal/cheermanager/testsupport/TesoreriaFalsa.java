@@ -28,6 +28,8 @@ public final class TesoreriaFalsa {
     public final List<com.varcal.cheermanager.Models.Gastos.Tercero> terceros = new ArrayList<>();
     public final List<com.varcal.cheermanager.Models.Gastos.CategoriaGasto> categorias = new ArrayList<>();
     public final TesoreriaService servicio;
+    public final CuentaDineroRepository cuentaRepo;
+    public final MovimientoDineroRepository movRepo;
     private int seq = 1;
 
     public TesoreriaFalsa(boolean sembrar) {
@@ -55,6 +57,10 @@ public final class TesoreriaFalsa {
         var movRepo = Fakes.proxy(MovimientoDineroRepository.class, new Repo()
                 .on("save", a -> { MovimientoDinero m = (MovimientoDinero) a[0]; if (m.getId() == null) { m.setId(seq++); movimientos.add(m); } return m; })
                 .on("findById", a -> movimientos.stream().filter(m -> m.getId().equals(a[0])).findFirst())
+                .on("findByIdForUpdate", a -> movimientos.stream().filter(m -> m.getId().equals(a[0])).findFirst())
+                .on("conciliablesEnRango", a -> movimientos.stream().filter(m -> !m.getAnulado() && !"PAGO".equals(m.getOrigenTipo())
+                        && !m.getFecha().isBefore((java.time.LocalDate) a[0]) && !m.getFecha().isAfter((java.time.LocalDate) a[1])
+                        && cuentas.stream().anyMatch(c -> c.getId().equals(m.getCuentaId()) && !"EFECTIVO".equals(c.getTipo()))).toList())
                 .on("findByOrigenTipoAndOrigenId", a -> movimientos.stream()
                         .filter(m -> m.getOrigenTipo().equals(a[0]) && a[1].equals(m.getOrigenId())).findFirst())
                 .on("netoPorCuenta", a -> {
@@ -79,6 +85,8 @@ public final class TesoreriaFalsa {
                 .on("findById", a -> terceros.stream().filter(t -> t.getId().equals(a[0])).findFirst()));
         var categoriaRepo = Fakes.proxy(com.varcal.cheermanager.repository.Gastos.CategoriaGastoRepository.class, new Repo()
                 .on("findById", a -> categorias.stream().filter(c -> c.getId().equals(a[0])).findFirst()));
+        this.cuentaRepo = cuentaRepo;
+        this.movRepo = movRepo;
         servicio = new TesoreriaService(cuentaRepo, mapeoRepo, movRepo, metodoRepo, caja, terceroRepo, categoriaRepo);
         if (sembrar) servicio.sembrarCuentasPorDefecto();
     }
