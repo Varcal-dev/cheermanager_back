@@ -23,14 +23,15 @@ public interface ObligacionRepository extends JpaRepository<Obligacion, Integer>
     Optional<Obligacion> findByIdForUpdate(@Param("id") Integer id);
 
     /**
-     * Listado con filtros. estado: '' (todos), PENDIENTE, PARCIAL (ambos vigentes), PAGADA, VENCIDA (con saldo y vencida) o ANULADA; el estado sale de las
+     * Listado con filtros. estado: '' (todos), PENDIENTE, PARCIAL (ambos vigentes), POR_APROBAR, PAGADA, VENCIDA (con saldo y vencida) o ANULADA; el estado sale de las
      * aplicaciones vigentes, no de un campo digitado. terceroId 0 = todos.
      */
     @Query("select o from Obligacion o where (:terceroId = 0 or o.terceroId = :terceroId) "
             + "and (:q = '' or lower(o.concepto) like concat('%', :q, '%')) "
             + "and (:estado = '' "
             + " or (:estado = 'ANULADA' and o.anulada = true) "
-            + " or (o.anulada = false and ("
+            + " or (:estado = 'POR_APROBAR' and o.anulada = false and o.estadoAprobacion = 'PENDIENTE') "
+            + " or (o.anulada = false and o.estadoAprobacion = 'APROBADA' and ("
             + "   (:estado = 'PENDIENTE' and o.fechaVencimiento >= :hoy and (select coalesce(sum(a.monto), 0) from PagoAplicacion a where a.obligacionId = o.id and a.anulada = false) = 0) "
             + "   or (:estado = 'PARCIAL' and o.fechaVencimiento >= :hoy and (select coalesce(sum(a.monto), 0) from PagoAplicacion a where a.obligacionId = o.id and a.anulada = false) > 0 "
             + "       and (select coalesce(sum(a.monto), 0) from PagoAplicacion a where a.obligacionId = o.id and a.anulada = false) < o.total) "
@@ -40,6 +41,12 @@ public interface ObligacionRepository extends JpaRepository<Obligacion, Integer>
             + "order by o.fechaVencimiento asc, o.id desc")
     Page<Obligacion> buscar(@Param("terceroId") Integer terceroId, @Param("q") String q, @Param("estado") String estado,
                             @Param("hoy") LocalDate hoy, Pageable pageable);
+
+    boolean existsByRecurrenteIdAndPeriodo(Integer recurrenteId, String periodo);
+
+    /** Ultimo periodo (YYYY-MM) generado de una plantilla; null si aun no hay. */
+    @Query("select max(o.periodo) from Obligacion o where o.recurrenteId = :recurrenteId")
+    String ultimoPeriodo(@Param("recurrenteId") Integer recurrenteId);
 
     /** Obligaciones con saldo de un tercero, las mas antiguas primero (para pagarlas en orden). */
     @Query("select o from Obligacion o where o.terceroId = :terceroId and o.anulada = false order by o.fechaVencimiento asc, o.id asc")

@@ -296,4 +296,51 @@ class GastoServiceTest {
         terceros.get(0).setActivo(false);
         assertDoesNotThrow(() -> s.pagar(pago("10000", o.id(), "10000")));
     }
+
+    // ---------------- Aprobacion (F1 1.5) ----------------
+
+    ObligacionDTO pendiente(String subtotal) {
+        var o = crear(subtotal);
+        obls.stream().filter(x -> x.getId().equals(o.id())).findFirst().get().setEstadoAprobacion(Obligacion.PENDIENTE);
+        return o;
+    }
+
+    @Test
+    void gastoPendienteNoSePuedePagarHastaAprobarse() {
+        var o = pendiente("50000");
+        assertThrows(IllegalArgumentException.class, () -> s.pagar(pago("50000", o.id(), "50000")));
+        s.aprobar(o.id(), null);
+        assertDoesNotThrow(() -> s.pagar(pago("50000", o.id(), "50000")));
+    }
+
+    @Test
+    void aprobarPuedeAjustarElValorMientrasEstaPendiente() {
+        var o = pendiente("50000");
+        var r = s.aprobar(o.id(), new Ajuste(new BigDecimal("80000"), new BigDecimal("15200"), new BigDecimal("2000")));
+        assertEquals(0, new BigDecimal("93200").compareTo(r.total()));
+        assertEquals("APROBADA", r.estadoAprobacion());
+        // ya aprobado: el valor queda fijo y no se aprueba dos veces
+        assertThrows(IllegalArgumentException.class, () -> s.aprobar(o.id(), null));
+    }
+
+    @Test
+    void rechazarAnulaElGastoYExigeMotivo() {
+        var o = pendiente("50000");
+        assertThrows(RuntimeException.class, () -> s.rechazar(o.id(), " "));
+        var r = s.rechazar(o.id(), "No corresponde este mes");
+        assertEquals("RECHAZADA", r.estado());
+        assertThrows(IllegalArgumentException.class, () -> s.aprobar(o.id(), null));
+        assertThrows(IllegalArgumentException.class, () -> s.rechazar(o.id(), "Otra vez"));
+    }
+
+    @Test
+    void estadoDeUnGastoPendienteEsPorAprobar() {
+        assertEquals("POR_APROBAR", s.obtener(pendiente("1000").id()).estado());
+    }
+
+    @Test
+    void ajusteInvalidoNoDejaAprobadoElGasto() {
+        var o = pendiente("50000");
+        assertThrows(IllegalArgumentException.class, () -> s.aprobar(o.id(), new Ajuste(new BigDecimal("1000"), BigDecimal.ZERO, new BigDecimal("5000"))));
+    }
 }
