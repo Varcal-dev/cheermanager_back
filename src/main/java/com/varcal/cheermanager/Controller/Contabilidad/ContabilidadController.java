@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.*;
 import com.varcal.cheermanager.Service.Clubes.SuscripcionService;
 import com.varcal.cheermanager.Service.Contabilidad.FlujoCajaService;
 import com.varcal.cheermanager.Service.Contabilidad.PendientesPeriodoService;
+import com.varcal.cheermanager.Service.Contabilidad.PaqueteContableService;
 import com.varcal.cheermanager.Service.Contabilidad.PeriodoContableService;
 import com.varcal.cheermanager.Utils.RequiresPermission;
 
@@ -26,7 +27,11 @@ public class ContabilidadController {
     private final PendientesPeriodoService pendientes;
     private final FlujoCajaService flujo;
 
-    public ContabilidadController(PeriodoContableService periodos, PendientesPeriodoService pendientes, FlujoCajaService flujo) {
+    private final PaqueteContableService paquete;
+
+    public ContabilidadController(PeriodoContableService periodos, PendientesPeriodoService pendientes, FlujoCajaService flujo,
+                                  PaqueteContableService paquete) {
+        this.paquete = paquete;
         this.periodos = periodos;
         this.pendientes = pendientes;
         this.flujo = flujo;
@@ -62,6 +67,19 @@ public class ContabilidadController {
     public VistaPeriodo reabrir(@PathVariable String periodo, @RequestBody Motivo req) {
         periodos.reabrir(periodo, req == null ? null : req.motivo());
         return vista(periodo);
+    }
+
+    /** ZIP del mes entregado (CSV + soportes). Cada descarga queda en la auditoria. */
+    @GetMapping("/periodos/{periodo}/paquete")
+    @RequiresPermission("descargar_paquete_contable")
+    public org.springframework.http.ResponseEntity<byte[]> descargarPaquete(@PathVariable String periodo) {
+        var p = paquete.generar(periodo);
+        return org.springframework.http.ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        org.springframework.http.ContentDisposition.attachment().filename(p.nombre()).build().toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(org.springframework.http.MediaType.parseMediaType("application/zip"))
+                .body(p.contenido());
     }
 
     private VistaPeriodo vista(String periodo) {

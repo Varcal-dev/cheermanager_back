@@ -62,6 +62,9 @@ public final class TesoreriaFalsa {
                         .collect(java.util.stream.Collectors.groupingBy(MovimientoDinero::getCuentaId, java.util.stream.Collectors.reducing(BigDecimal.ZERO,
                                 m -> "INGRESO".equals(m.getTipo()) ? m.getMonto() : m.getMonto().negate(), BigDecimal::add)))
                         .entrySet().stream().map(e -> new Object[] { e.getKey(), e.getValue() }).toList())
+                .on("delMes", a -> movimientos.stream().filter(m -> !m.getFecha().isBefore((java.time.LocalDate) a[0])
+                        && !m.getFecha().isAfter((java.time.LocalDate) a[1]))
+                        .sorted(java.util.Comparator.comparing(MovimientoDinero::getFecha).thenComparing(MovimientoDinero::getId)).toList())
                 .on("totalesPorCuentaClase", a -> enRango(a, false).collect(java.util.stream.Collectors.groupingBy(
                         m -> java.util.List.of(m.getCuentaId(), m.getTipo(), m.getClase()), java.util.stream.Collectors.reducing(BigDecimal.ZERO, MovimientoDinero::getMonto, BigDecimal::add)))
                         .entrySet().stream().map(e -> new Object[] { e.getKey().get(0), e.getKey().get(1), e.getKey().get(2), e.getValue() }).toList())
