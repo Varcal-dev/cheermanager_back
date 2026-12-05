@@ -5,7 +5,9 @@ COPY .mvn .mvn
 COPY mvnw pom.xml ./
 RUN chmod +x mvnw && ./mvnw -q -B dependency:go-offline
 COPY src src
-RUN ./mvnw -q -B -DskipTests package && cp target/*.jar app.jar
+# maven.test.skip=true NO compila ni ejecuta las pruebas (-DskipTests las omite pero SI las compila): un error en un test no
+# impide construir la imagen, y el build es mas rapido. Las pruebas ya las corre el job "mvn verify" del CI.
+RUN ./mvnw -q -B -Dmaven.test.skip=true package && cp target/*.jar app.jar
 
 # ---- Etapa 2: ejecutar ----
 FROM eclipse-temurin:21-jre
