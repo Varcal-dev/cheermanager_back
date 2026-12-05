@@ -143,13 +143,102 @@ class MySqlRealIT {
     @Autowired TenantLookupRepository tenantLookup;
 
     @Test
-    void flywayAplicaTodoYHibernateValidaElEsquema() {
+    void flywayAplicaTodoYHibernateValidaElEsquema() throws Exception {
         // Si llegamos aqui el contexto arranco: migraciones OK y `validate` OK.
+        // Versiones de migracion que tiene el proyecto: asi cada migracion nueva queda vigilada sin editar esta prueba.
+        List<Integer> enElProyecto;
+        try (java.util.stream.Stream<java.nio.file.Path> rutas = java.nio.file.Files.list(java.nio.file.Path.of("src/main/resources/db/migration"))) {
+            enElProyecto = rutas.map(r -> java.util.regex.Pattern.compile("V(\\d+)__.+\\.sql").matcher(r.getFileName().toString()))
+                    .filter(java.util.regex.Matcher::matches).map(m -> Integer.parseInt(m.group(1))).sorted().toList();
+        }
+        assertTrue(enElProyecto.size() > 50, "no se leyeron las migraciones del proyecto: " + enElProyecto.size());
+
         Integer ultima = jdbc.queryForObject(
                 "SELECT MAX(CAST(version AS UNSIGNED)) FROM flyway_schema_history WHERE success = 1", Integer.class);
         assertNotNull(ultima);
-        assertTrue(ultima >= 3, "deben estar aplicadas al menos V1, V2 y V3");
+        assertEquals(enElProyecto.get(enElProyecto.size() - 1), ultima, "la ultima migracion del proyecto debe estar aplicada");
+        Integer aplicadas = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1 AND type = 'SQL'", Integer.class);
+        assertEquals(enElProyecto.size(), aplicadas, "cada migracion del proyecto debe estar aplicada una sola vez");
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM clubes", Integer.class), "Plataforma + Ratels");
+    }
+
+    private String atributoDeColumna(String tabla, String columna, String atributo) {
+        return jdbc.queryForObject("SELECT " + atributo + " FROM information_schema.columns WHERE table_schema = DATABASE() "
+                + "AND table_name = ? AND column_name = ?", String.class, tabla, columna);
+    }
+
+    @Test
+    void lasMigracionesRecientesCreanLasColumnasEIndicesEsperados() {
+        // V48: clave de idempotencia de los pagos. Nullable (los pagos antiguos y los de ventas no la llevan) y con un
+        // indice UNIQUE (club_id, clave_idempotencia) como respaldo final de la logica de PagoService.
+        assertEquals("YES", atributoDeColumna("pagos", "clave_idempotencia", "IS_NULLABLE"));
+        assertEquals("varchar(64)", atributoDeColumna("pagos", "clave_idempotencia", "COLUMN_TYPE"));
+        assertEquals(List.of("club_id", "clave_idempotencia"), jdbc.queryForList(
+                "SELECT column_name FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'pagos' "
+                        + "AND index_name = 'uk_pagos_clave_idempotencia' AND non_unique = 0 ORDER BY seq_in_index", String.class));
+
+        // V50: cada club decide si aparece en "Unete": NOT NULL y por defecto NO aparece.
+        assertEquals("NO", atributoDeColumna("clubes", "visible_en_unete", "IS_NULLABLE"));
+        assertEquals("0", atributoDeColumna("clubes", "visible_en_unete", "COLUMN_DEFAULT"));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM clubes WHERE visible_en_unete = 1", Integer.class),
+                "ningun club debe aparecer en Unete sin haberlo aprobado");
+    }
+
+    @Test
+    void ochoSolicitudesSimultaneasConLaMismaClaveRegistranUnSoloPago() throws Exception {
+        // F-1: la clave de idempotencia garantiza "exactamente una vez" aun cuando las solicitudes compiten. El bloqueo de
+        // la factura las serializa y READ_COMMITTED hace que cada una vea el pago confirmado por la anterior.
+        final int hilos = 8;
+        final String clave = "it-idem-" + System.nanoTime();
+        final Integer facturaId = TenantContext.runAs(2, () -> {
+            Persona p = new Persona();
+            p.setNombre("Prueba");
+            p.setApellidos("Idempotencia");
+            p = personaRepository.save(p);
+            Factura f = new Factura();
+            f.setNumeroFactura("IT-IDEM-" + System.nanoTime());
+            f.setFechaEmision(com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy());
+            f.setPersona(p);
+            f.setTotal(new BigDecimal("100000.00"));
+            return facturaRepository.save(f).getId();
+        });
+        final Integer tipoPagoId = TenantContext.runAs(2, () -> tipoPagoRepository.findAll().get(0).getId());
+        final Integer metodoPagoId = TenantContext.runAs(2, () -> metodoPagoRepository.findAll().get(0).getId());
+
+        ExecutorService pool = Executors.newFixedThreadPool(hilos);
+        CountDownLatch salida = new CountDownLatch(1);
+        List<Future<Integer>> resultados = new ArrayList<>();
+        try {
+            for (int i = 0; i < hilos; i++) {
+                resultados.add(pool.submit((Callable<Integer>) () -> {
+                    salida.await(); // todas arrancan a la vez
+                    return TenantContext.runAs(2, () -> {
+                        PagoDTO dto = new PagoDTO();
+                        dto.setFacturaId(facturaId);
+                        dto.setTipoPagoId(tipoPagoId);
+                        dto.setMetodoPagoId(metodoPagoId);
+                        dto.setFecha(com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy());
+                        dto.setEstado("Pagado");
+                        dto.setMonto(new BigDecimal("10000.00"));
+                        dto.setClaveIdempotencia(clave);
+                        return pagoService.registrarPago(dto).getId();
+                    });
+                }));
+            }
+            salida.countDown();
+            java.util.Set<Integer> ids = new java.util.HashSet<>();
+            for (Future<Integer> f : resultados) {
+                ids.add(f.get(60, TimeUnit.SECONDS)); // ninguna debe fallar: las repetidas devuelven el pago original
+            }
+            assertEquals(1, ids.size(), "todas las solicitudes deben devolver el mismo pago");
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM pagos WHERE clave_idempotencia = ?", Integer.class, clave),
+                "debe existir un solo pago con esa clave");
+        BigDecimal saldo = TenantContext.runAs(2, () -> pagoService.calcularSaldoPendiente(facturaId));
+        assertEquals(0, new BigDecimal("90000.00").compareTo(saldo), "el saldo se descuenta una sola vez, quedo: " + saldo);
     }
 
     @Test

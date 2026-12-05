@@ -29,12 +29,21 @@ jobs:
       # Las pruebas con MySQL real (Testcontainers) usan el Docker del runner.
       - name: mvn verify
         run: ./mvnw -B -ntp verify
+      # disabledWithoutDocker omite MySqlRealIT en silencio si no hay Docker: en el CI eso seria un falso verde.
+      - name: Confirmar que MySqlRealIT se ejecuto (no se omitio)
+        run: |
+          informe=$(ls target/failsafe-reports/*MySqlRealIT.txt 2>/dev/null | head -1)
+          if [ -z "$informe" ]; then echo "No hay informe de MySqlRealIT: no se ejecuto."; exit 1; fi
+          cat "$informe"
+          if ! grep -q "Skipped: 0," "$informe"; then echo "MySqlRealIT se omitio (Docker no disponible?)."; exit 1; fi
       - name: Subir informes si fallan las pruebas
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: informes-surefire
-          path: target/surefire-reports
+          path: |
+            target/surefire-reports
+            target/failsafe-reports
           retention-days: 7
 
   imagen:

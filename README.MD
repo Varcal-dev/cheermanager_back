@@ -315,7 +315,7 @@ Un respaldo que nunca se restauró no es un respaldo: prueba una restauración r
 | Cumplimiento | `ConsentimientoServiceTest`, `AutorizacionPortalServiceTest`, `LegalServiceTest`, `AnonimizacionServiceTest`, `CopiaDatosServiceTest` |
 | Importación y notificaciones | `CsvUtilTest`, `ImportacionParseoTest`, `RecordatorioMoraServiceTest` |
 | Evaluación e inventario | `RubricaValidacionTest`, `EvaluacionReglasTest`, `VentaServiceTest` |
-| MySQL real | `MySqlRealIT` (Testcontainers; se omite sin Docker) |
+| MySQL real | `MySqlRealIT` (Testcontainers; corre en `mvn verify` con failsafe; sin Docker se omite en local y el CI exige que se ejecute) |
 
 **CI** (GitHub Actions): `mvn verify` con Java 21, construcción de la imagen Docker y revisión de `ops/*.sh` con `bash -n` y `shellcheck`.
 

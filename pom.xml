@@ -146,6 +146,22 @@
 					</annotationProcessorPaths>
 				</configuration>
 			</plugin>
+			<!-- Pruebas de integracion (*IT): MySqlRealIT, contra MySQL real con Testcontainers. Surefire solo toma *Test, asi que
+			     sin este plugin ninguna clase *IT se ejecutaba ni en `mvn verify` ni en el CI. Corren en la fase integration-test
+			     (despues de package) y la fase verify falla el build si alguna falla. La version y la configuracion
+			     (classesDirectory) las gestiona spring-boot-starter-parent. Sin Docker se omiten (disabledWithoutDocker). -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-failsafe-plugin</artifactId>
+				<executions>
+					<execution>
+						<goals>
+							<goal>integration-test</goal>
+							<goal>verify</goal>
+						</goals>
+					</execution>
+				</executions>
+			</plugin>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
