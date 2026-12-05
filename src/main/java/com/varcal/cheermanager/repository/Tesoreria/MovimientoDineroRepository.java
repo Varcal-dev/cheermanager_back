@@ -75,4 +75,8 @@ public interface MovimientoDineroRepository extends JpaRepository<MovimientoDine
     @Query("select m.origenTipo, sum(m.monto) from MovimientoDinero m where m.anulado = false and m.tipo = 'INGRESO' "
             + "and m.clase <> 'TRASLADO' and m.fecha >= :desde and m.fecha <= :hasta group by m.origenTipo")
     List<Object[]> cobrosPorOrigen(@Param("desde") LocalDate desde, @Param("hasta") LocalDate hasta);
+
+    /** Todos los movimientos del mes (incluidos anulados y traslados), para el paquete del contador. */
+    @Query("select m from MovimientoDinero m where m.fecha between :desde and :hasta order by m.fecha asc, m.id asc")
+    List<MovimientoDinero> delMes(@Param("desde") LocalDate desde, @Param("hasta") LocalDate hasta);
 }

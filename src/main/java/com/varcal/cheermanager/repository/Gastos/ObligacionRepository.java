@@ -59,4 +59,8 @@ public interface ObligacionRepository extends JpaRepository<Obligacion, Integer>
     @Query("select count(o) from Obligacion o where o.anulada = false and o.tipoSoporte = 'SIN_SOPORTE' "
             + "and o.fechaEmision >= :desde and o.fechaEmision <= :hasta")
     long contarSinSoporte(@Param("desde") java.time.LocalDate desde, @Param("hasta") java.time.LocalDate hasta);
+
+    /** Gastos del mes por fecha de emision, incluidos los anulados (el paquete los marca). */
+    @Query("select o from Obligacion o where o.fechaEmision between :desde and :hasta order by o.fechaEmision asc, o.id asc")
+    List<Obligacion> delMes(@Param("desde") java.time.LocalDate desde, @Param("hasta") java.time.LocalDate hasta);
 }
