@@ -27,6 +27,7 @@ class GastoRecurrenteServiceTest {
     final List<Tercero> terceros = new ArrayList<>();
     final List<CategoriaGasto> cats = new ArrayList<>();
     int seq = 1;
+    final com.varcal.cheermanager.testsupport.PeriodosFalsos periodos = new com.varcal.cheermanager.testsupport.PeriodosFalsos();
     GastoRecurrenteService s;
     GastosRecurrentesJob job;
 
@@ -54,7 +55,7 @@ class GastoRecurrenteServiceTest {
                 .on("findById", a -> terceros.stream().filter(t -> t.getId().equals(a[0])).findFirst()));
         var catRepo = Fakes.proxy(CategoriaGastoRepository.class, new Repo()
                 .on("findById", a -> cats.stream().filter(c -> c.getId().equals(a[0])).findFirst()));
-        s = new GastoRecurrenteService(recRepo, oblRepo, terceroRepo, catRepo);
+        s = new GastoRecurrenteService(recRepo, oblRepo, terceroRepo, catRepo, periodos.servicio);
         job = new GastosRecurrentesJob(null, s, true);
         Tercero t = new Tercero();
         t.setId(100);
@@ -219,9 +220,20 @@ class GastoRecurrenteServiceTest {
                 .on("findById", a -> plantillas.stream().findFirst())
                 .on("findByActivaTrue", a -> plantillas)), repoCiego,
                 Fakes.proxy(TerceroRepository.class, new Repo().on("findById", a -> terceros.stream().findFirst())),
-                Fakes.proxy(CategoriaGastoRepository.class, new Repo()));
+                Fakes.proxy(CategoriaGastoRepository.class, new Repo()), periodos.servicio);
         var r = new GastosRecurrentesJob(null, sCiego, true).generarClubActual(LocalDate.of(2026, 12, 3));
         assertEquals(0, r.generadas());
         assertTrue(r.errores().isEmpty());
+    }
+
+    @Test
+    void unMesEntregadoNoRecibeGastosGeneradosYSePonenAlDiaAlReabrir() {
+        var d = s.crear(req(1, 1, LocalDate.of(2026, 10, 1), null, false));
+        periodos.entregado("2026-11");
+        assertEquals(2, s.generar(d.id(), LocalDate.of(2026, 12, 3))); // octubre y diciembre; noviembre queda quieto
+        assertEquals(List.of("2026-10", "2026-12"), obls.stream().map(Obligacion::getPeriodo).sorted().toList());
+        periodos.filas.get(0).setEstado("ABIERTO");
+        assertEquals(1, s.generar(d.id(), LocalDate.of(2026, 12, 3)));
+        assertEquals(3, obls.size());
     }
 }

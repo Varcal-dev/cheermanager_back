@@ -70,7 +70,7 @@ class GastoServiceTest {
                 .on("findByPagoId", a -> aps.stream().filter(x -> x.getPagoId().equals(a[0])).toList())
                 .on("aplicadoAObligacion", a -> aplicadoObl(a[0]))
                 .on("aplicadoDePago", a -> aplicadoPago(a[0])));
-        s = new GastoService(Fakes.proxy(ObligacionRepository.class, oblRepoFake), pagoRepo, apRepo, terceroRepo, catRepo, tes.servicio);
+        s = new GastoService(Fakes.proxy(ObligacionRepository.class, oblRepoFake), pagoRepo, apRepo, terceroRepo, catRepo, tes.servicio, tes.periodos.servicio);
         Tercero t = new Tercero();
         t.setId(100);
         t.setNombre("Papelería Central");
@@ -342,5 +342,33 @@ class GastoServiceTest {
     void ajusteInvalidoNoDejaAprobadoElGasto() {
         var o = pendiente("50000");
         assertThrows(IllegalArgumentException.class, () -> s.aprobar(o.id(), new Ajuste(new BigDecimal("1000"), BigDecimal.ZERO, new BigDecimal("5000"))));
+    }
+
+    // ---------------- Mes entregado al contador (F1 1.7) ----------------
+
+    @Test
+    void enUnMesEntregadoNoSeCreaNiSeAnulaNiSeApruebaNiSePagaNiSeAnulaUnPago() {
+        var abierto = crear("50000");           // emision 2026-11-20
+        var pend = pendiente("30000");
+        var pagado = s.pagar(pago("10000", abierto.id(), "10000")); // pago 2026-12-01
+        tes.periodos.entregado("2026-11");
+        assertThrows(IllegalArgumentException.class, () -> crear("1000"));
+        assertThrows(IllegalArgumentException.class, () -> s.anular(abierto.id(), "Error de digitación"));
+        assertThrows(IllegalArgumentException.class, () -> s.aprobar(pend.id(), null));
+        assertThrows(IllegalArgumentException.class, () -> s.rechazar(pend.id(), "No corresponde"));
+        // los pagos son de diciembre: siguen permitidos mientras diciembre este abierto
+        assertDoesNotThrow(() -> s.pagar(pago("5000", abierto.id(), "5000")));
+        tes.periodos.entregado("2026-12");
+        var ex = assertThrows(IllegalArgumentException.class, () -> s.pagar(pago("1000", abierto.id(), "1000")));
+        assertTrue(ex.getMessage().contains("entregado al contador"));
+        assertThrows(IllegalArgumentException.class, () -> s.anularPago(pagado.pago().id(), "Pago duplicado"));
+    }
+
+    @Test
+    void alReabrirElMesVuelveAFuncionar() {
+        tes.periodos.entregado("2026-11");
+        assertThrows(IllegalArgumentException.class, () -> crear("1000"));
+        tes.periodos.filas.get(0).setEstado("ABIERTO");
+        assertDoesNotThrow(() -> crear("1000"));
     }
 }

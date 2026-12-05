@@ -87,6 +87,18 @@ public class CategoriaGastoService {
         c.setCodigoContable(codigo.isEmpty() ? null : codigo);
     }
 
+    /** Solo el codigo contable (lo llena el contador con editar_codigo_contable). */
+    @Transactional
+    public CategoriaGasto actualizarCodigoContable(Integer id, String codigoContable) {
+        CategoriaGasto c = categorias.findById(id == null ? -1 : id).orElseThrow(() -> new IllegalArgumentException("Categoría no encontrada"));
+        String codigo = codigoContable == null ? "" : codigoContable.trim();
+        if (!codigo.isEmpty() && !CODIGO.matcher(codigo).matches()) {
+            throw new IllegalArgumentException("El código contable admite letras, números, punto y guion (máximo 20)");
+        }
+        c.setCodigoContable(codigo.isEmpty() ? null : codigo);
+        return categorias.save(c);
+    }
+
     /** Lista base de un club nuevo. */
     @Transactional
     public void sembrarPorDefecto() {

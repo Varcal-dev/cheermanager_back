@@ -51,8 +51,12 @@ public class GastoRecurrenteService {
     private final TerceroRepository terceros;
     private final CategoriaGastoRepository categorias;
 
+    private final com.varcal.cheermanager.Service.Contabilidad.PeriodoContableService periodos;
+
     public GastoRecurrenteService(GastoRecurrenteRepository recurrentes, ObligacionRepository obligaciones,
-                                  TerceroRepository terceros, CategoriaGastoRepository categorias) {
+                                  TerceroRepository terceros, CategoriaGastoRepository categorias,
+                                  com.varcal.cheermanager.Service.Contabilidad.PeriodoContableService periodos) {
+        this.periodos = periodos;
         this.recurrentes = recurrentes;
         this.obligaciones = obligaciones;
         this.terceros = terceros;
@@ -168,6 +172,8 @@ public class GastoRecurrenteService {
         int creadas = 0;
         for (YearMonth p : vencidos) {
             if (obligaciones.existsByRecurrenteIdAndPeriodo(r.getId(), p.toString())) continue;
+            // Un mes ya entregado al contador no recibe gastos nuevos: se generara cuando se reabra (o no, si se decide asi).
+            if (periodos.estaEntregado(YearMonth.from(causacion(p, r.getDiaMes())))) continue;
             Tercero t = terceros.findById(r.getTerceroId()).orElse(null);
             if (t == null || !Boolean.TRUE.equals(t.getActivo())) {
                 throw new IllegalStateException("El tercero del gasto recurrente «" + r.getConcepto() + "» está inactivo");

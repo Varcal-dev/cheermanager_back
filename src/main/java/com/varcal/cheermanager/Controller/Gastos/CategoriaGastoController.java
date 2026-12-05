@@ -36,4 +36,14 @@ public class CategoriaGastoController {
     public CategoriaGasto actualizar(@PathVariable Integer id, @RequestBody CategoriaGastoService.CategoriaRequest req) {
         return service.actualizar(id, req);
     }
+
+    public record CodigoRequest(String codigoContable) {
+    }
+
+    /** El contador asigna el codigo contable sin poder tocar nombre ni jerarquia. */
+    @PatchMapping("/{id}/codigo-contable")
+    @RequiresPermission("editar_codigo_contable")
+    public CategoriaGasto codigoContable(@PathVariable Integer id, @RequestBody CodigoRequest req) {
+        return service.actualizarCodigoContable(id, req == null ? null : req.codigoContable());
+    }
 }

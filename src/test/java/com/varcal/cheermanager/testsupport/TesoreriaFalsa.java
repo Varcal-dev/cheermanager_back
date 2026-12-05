@@ -27,6 +27,7 @@ public final class TesoreriaFalsa {
     public final List<MetodoPago> metodos = new ArrayList<>();
     public final List<com.varcal.cheermanager.Models.Gastos.Tercero> terceros = new ArrayList<>();
     public final List<com.varcal.cheermanager.Models.Gastos.CategoriaGasto> categorias = new ArrayList<>();
+    public final PeriodosFalsos periodos = new PeriodosFalsos();
     public final TesoreriaService servicio;
     public final CuentaDineroRepository cuentaRepo;
     public final MovimientoDineroRepository movRepo;
@@ -57,6 +58,19 @@ public final class TesoreriaFalsa {
         var movRepo = Fakes.proxy(MovimientoDineroRepository.class, new Repo()
                 .on("save", a -> { MovimientoDinero m = (MovimientoDinero) a[0]; if (m.getId() == null) { m.setId(seq++); movimientos.add(m); } return m; })
                 .on("findById", a -> movimientos.stream().filter(m -> m.getId().equals(a[0])).findFirst())
+                .on("netoAntesDe", a -> movimientos.stream().filter(m -> !m.getAnulado() && m.getFecha().isBefore((java.time.LocalDate) a[0]))
+                        .collect(java.util.stream.Collectors.groupingBy(MovimientoDinero::getCuentaId, java.util.stream.Collectors.reducing(BigDecimal.ZERO,
+                                m -> "INGRESO".equals(m.getTipo()) ? m.getMonto() : m.getMonto().negate(), BigDecimal::add)))
+                        .entrySet().stream().map(e -> new Object[] { e.getKey(), e.getValue() }).toList())
+                .on("totalesPorCuentaClase", a -> enRango(a, false).collect(java.util.stream.Collectors.groupingBy(
+                        m -> java.util.List.of(m.getCuentaId(), m.getTipo(), m.getClase()), java.util.stream.Collectors.reducing(BigDecimal.ZERO, MovimientoDinero::getMonto, BigDecimal::add)))
+                        .entrySet().stream().map(e -> new Object[] { e.getKey().get(0), e.getKey().get(1), e.getKey().get(2), e.getValue() }).toList())
+                .on("egresosPorCategoria", a -> enRango(a, false).filter(m -> "EGRESO".equals(m.getTipo()) && !"TRASLADO".equals(m.getClase()))
+                        .collect(java.util.stream.Collectors.groupingBy(m -> java.util.Optional.ofNullable(m.getCategoriaId()), java.util.stream.Collectors.reducing(BigDecimal.ZERO, MovimientoDinero::getMonto, BigDecimal::add)))
+                        .entrySet().stream().map(e -> new Object[] { e.getKey().orElse(null), e.getValue() }).toList())
+                .on("cobrosPorOrigen", a -> enRango(a, false).filter(m -> "INGRESO".equals(m.getTipo()) && !"TRASLADO".equals(m.getClase()))
+                        .collect(java.util.stream.Collectors.groupingBy(MovimientoDinero::getOrigenTipo, java.util.stream.Collectors.reducing(BigDecimal.ZERO, MovimientoDinero::getMonto, BigDecimal::add)))
+                        .entrySet().stream().map(e -> new Object[] { e.getKey(), e.getValue() }).toList())
                 .on("findByIdForUpdate", a -> movimientos.stream().filter(m -> m.getId().equals(a[0])).findFirst())
                 .on("conciliablesEnRango", a -> movimientos.stream().filter(m -> !m.getAnulado() && !"PAGO".equals(m.getOrigenTipo())
                         && !m.getFecha().isBefore((java.time.LocalDate) a[0]) && !m.getFecha().isAfter((java.time.LocalDate) a[1])
@@ -87,7 +101,7 @@ public final class TesoreriaFalsa {
                 .on("findById", a -> categorias.stream().filter(c -> c.getId().equals(a[0])).findFirst()));
         this.cuentaRepo = cuentaRepo;
         this.movRepo = movRepo;
-        servicio = new TesoreriaService(cuentaRepo, mapeoRepo, movRepo, metodoRepo, caja, terceroRepo, categoriaRepo);
+        servicio = new TesoreriaService(cuentaRepo, mapeoRepo, movRepo, metodoRepo, caja, terceroRepo, categoriaRepo, periodos.servicio);
         if (sembrar) servicio.sembrarCuentasPorDefecto();
     }
 
@@ -97,5 +111,10 @@ public final class TesoreriaFalsa {
 
     public Optional<MovimientoDinero> movimientoDe(String origen, Integer id) {
         return movimientos.stream().filter(m -> m.getOrigenTipo().equals(origen) && id.equals(m.getOrigenId())).findFirst();
+    }
+
+    private java.util.stream.Stream<MovimientoDinero> enRango(Object[] a, boolean x) {
+        return movimientos.stream().filter(m -> !m.getAnulado() && !m.getFecha().isBefore((java.time.LocalDate) a[0])
+                && !m.getFecha().isAfter((java.time.LocalDate) a[1]));
     }
 }

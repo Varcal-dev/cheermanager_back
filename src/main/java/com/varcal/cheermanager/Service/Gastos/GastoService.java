@@ -80,9 +80,13 @@ public class GastoService {
     private final CategoriaGastoRepository categorias;
     private final TesoreriaService tesoreria;
 
+    private final com.varcal.cheermanager.Service.Contabilidad.PeriodoContableService periodos;
+
     public GastoService(ObligacionRepository obligaciones, PagoTerceroRepository pagos,
                         PagoAplicacionRepository aplicaciones, TerceroRepository terceros,
-                        CategoriaGastoRepository categorias, TesoreriaService tesoreria) {
+                        CategoriaGastoRepository categorias, TesoreriaService tesoreria,
+                        com.varcal.cheermanager.Service.Contabilidad.PeriodoContableService periodos) {
+        this.periodos = periodos;
         this.obligaciones = obligaciones;
         this.pagos = pagos;
         this.aplicaciones = aplicaciones;
@@ -117,6 +121,7 @@ public class GastoService {
         if (req.fechaVencimiento().isBefore(req.fechaEmision())) {
             throw new IllegalArgumentException("El vencimiento no puede ser anterior a la emisión");
         }
+        periodos.exigirAbierto(req.fechaEmision());
         o.setFechaEmision(req.fechaEmision());
         o.setFechaVencimiento(req.fechaVencimiento());
         BigDecimal total = aplicarMontos(o, req.subtotal(), req.iva(), req.retenciones());
@@ -186,6 +191,7 @@ public class GastoService {
         Obligacion o = obligaciones.findByIdForUpdate(id == null ? -1 : id)
                 .orElseThrow(() -> new IllegalArgumentException("Gasto no encontrado"));
         if (Boolean.TRUE.equals(o.getAnulada())) throw new IllegalArgumentException("El gasto ya está anulado");
+        periodos.exigirAbierto(o.getFechaEmision());
         if (aplicaciones.aplicadoAObligacion(o.getId()).signum() > 0) {
             throw new IllegalArgumentException("El gasto tiene pagos aplicados: anula primero esos pagos");
         }
@@ -209,6 +215,7 @@ public class GastoService {
         if (Boolean.TRUE.equals(o.getAnulada()) || !Obligacion.PENDIENTE.equals(o.getEstadoAprobacion())) {
             throw new IllegalArgumentException("El gasto no está pendiente de aprobación");
         }
+        periodos.exigirAbierto(o.getFechaEmision());
         if (ajuste != null && ajuste.subtotal() != null) {
             aplicarMontos(o, ajuste.subtotal(), ajuste.iva(), ajuste.retenciones());
         }
@@ -227,6 +234,7 @@ public class GastoService {
         if (Boolean.TRUE.equals(o.getAnulada()) || !Obligacion.PENDIENTE.equals(o.getEstadoAprobacion())) {
             throw new IllegalArgumentException("El gasto no está pendiente de aprobación");
         }
+        periodos.exigirAbierto(o.getFechaEmision());
         o.setEstadoAprobacion(Obligacion.RECHAZADA);
         o.setAnulada(Boolean.TRUE);
         o.setMotivoAnulacion(m);
@@ -262,6 +270,7 @@ public class GastoService {
         p.setTerceroId(tercero.getId());
         p.setCuentaId(req.cuentaId());
         p.setTipo(aps.isEmpty() ? PagoTercero.ANTICIPO : PagoTercero.PAGO);
+        periodos.exigirAbierto(req.fecha());
         p.setFecha(req.fecha());
         p.setMonto(monto);
         p.setReferencia(req.referencia() == null || req.referencia().isBlank() ? null : req.referencia().trim());
@@ -345,6 +354,7 @@ public class GastoService {
         PagoTercero p = pagos.findByIdForUpdate(id == null ? -1 : id)
                 .orElseThrow(() -> new IllegalArgumentException("Pago no encontrado"));
         if (Boolean.TRUE.equals(p.getAnulado())) throw new IllegalArgumentException("El pago ya está anulado");
+        periodos.exigirAbierto(p.getFecha());
         if (p.getMovimientoId() != null) tesoreria.anularMovimientoDePago(p.getMovimientoId(), m);
         for (PagoAplicacion a : aplicaciones.findByPagoId(p.getId())) {
             if (!Boolean.TRUE.equals(a.getAnulada())) {
