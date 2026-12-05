@@ -85,9 +85,13 @@ public class TesoreriaService {
     private final TerceroRepository terceros;
     private final CategoriaGastoRepository categorias;
 
+    private final com.varcal.cheermanager.Service.Contabilidad.PeriodoContableService periodos;
+
     public TesoreriaService(CuentaDineroRepository cuentas, MetodoPagoCuentaRepository mapeos,
                             MovimientoDineroRepository movimientos, MetodoPagoRepository metodos, CajaService caja,
-                            TerceroRepository terceros, CategoriaGastoRepository categorias) {
+                            TerceroRepository terceros, CategoriaGastoRepository categorias,
+                            com.varcal.cheermanager.Service.Contabilidad.PeriodoContableService periodos) {
+        this.periodos = periodos;
         this.caja = caja;
         this.terceros = terceros;
         this.categorias = categorias;
@@ -312,6 +316,7 @@ public class TesoreriaService {
         CuentaDinero cuenta = cuentaActiva(req.cuentaId());
         BigDecimal monto = montoValido(req.monto());
         LocalDate fecha = fechaValida(req.fecha(), cuenta);
+        periodos.exigirAbierto(fecha);
         String concepto = conceptoValido(req.concepto());
         exigirDiaAbierto(fecha, cuenta);
         MovimientoDinero m = nuevoManual(cuenta, MovimientoDinero.EGRESO, monto, fecha, concepto,
@@ -348,6 +353,7 @@ public class TesoreriaService {
         CuentaDinero cuenta = cuentaActiva(cuentaId);
         BigDecimal valor = montoValido(monto);
         LocalDate f = fechaValida(fecha, cuenta);
+        periodos.exigirAbierto(f);
         String texto = conceptoValido(concepto);
         exigirDiaAbierto(f, cuenta);
         MovimientoDinero m = nuevoManual(cuenta, MovimientoDinero.EGRESO, valor, f, texto,
@@ -367,6 +373,7 @@ public class TesoreriaService {
         if (mov == null) throw new IllegalArgumentException("El movimiento del pago no existe");
         if (Boolean.TRUE.equals(mov.getAnulado())) return;
         exigirNoConciliado(mov);
+        periodos.exigirAbierto(mov.getFecha());
         cuentas.findById(mov.getCuentaId()).ifPresent(c -> exigirDiaAbierto(mov.getFecha(), c));
         mov.setAnulado(Boolean.TRUE);
         mov.setAnuladoEn(LocalDateTime.now());
@@ -387,6 +394,7 @@ public class TesoreriaService {
         BigDecimal monto = montoValido(req.monto());
         LocalDate fecha = fechaValida(req.fecha(), origen);
         fechaValida(req.fecha(), destino);
+        periodos.exigirAbierto(fecha);
         String concepto = conceptoValido(req.concepto());
         exigirDiaAbierto(fecha, origen);
         exigirDiaAbierto(fecha, destino);
@@ -429,6 +437,7 @@ public class TesoreriaService {
         if (hermano != null && !Boolean.TRUE.equals(hermano.getAnulado())) patas.add(hermano);
         for (MovimientoDinero p : patas) {
             exigirNoConciliado(p);
+            periodos.exigirAbierto(p.getFecha());
             cuentas.findById(p.getCuentaId()).ifPresent(c -> exigirDiaAbierto(p.getFecha(), c));
         }
         List<MovimientoDTO> salida = new java.util.ArrayList<>();

@@ -53,4 +53,26 @@ public interface MovimientoDineroRepository extends JpaRepository<MovimientoDine
             + "and m.cuentaId in (select c.id from CuentaDinero c where c.tipo <> 'EFECTIVO') "
             + "order by m.fecha desc, m.id desc")
     List<MovimientoDinero> conciliablesEnRango(@Param("desde") LocalDate desde, @Param("hasta") LocalDate hasta);
+
+    // ---- Flujo de caja (1.7): todos sin anulados ----
+
+    /** Neto (ingresos - egresos) por cuenta de lo anterior a la fecha: filas [cuentaId, neto]. */
+    @Query("select m.cuentaId, sum(case when m.tipo = 'INGRESO' then m.monto else -m.monto end) "
+            + "from MovimientoDinero m where m.anulado = false and m.fecha < :antes group by m.cuentaId")
+    List<Object[]> netoAntesDe(@Param("antes") LocalDate antes);
+
+    /** Filas [cuentaId, tipo, clase, total] del rango. */
+    @Query("select m.cuentaId, m.tipo, m.clase, sum(m.monto) from MovimientoDinero m "
+            + "where m.anulado = false and m.fecha >= :desde and m.fecha <= :hasta group by m.cuentaId, m.tipo, m.clase")
+    List<Object[]> totalesPorCuentaClase(@Param("desde") LocalDate desde, @Param("hasta") LocalDate hasta);
+
+    /** Egresos que no son traslado, por categoria: filas [categoriaId (puede ser null), total]. */
+    @Query("select m.categoriaId, sum(m.monto) from MovimientoDinero m where m.anulado = false and m.tipo = 'EGRESO' "
+            + "and m.clase <> 'TRASLADO' and m.fecha >= :desde and m.fecha <= :hasta group by m.categoriaId")
+    List<Object[]> egresosPorCategoria(@Param("desde") LocalDate desde, @Param("hasta") LocalDate hasta);
+
+    /** Ingresos que no son traslado, por origen: filas [origenTipo, total]. */
+    @Query("select m.origenTipo, sum(m.monto) from MovimientoDinero m where m.anulado = false and m.tipo = 'INGRESO' "
+            + "and m.clase <> 'TRASLADO' and m.fecha >= :desde and m.fecha <= :hasta group by m.origenTipo")
+    List<Object[]> cobrosPorOrigen(@Param("desde") LocalDate desde, @Param("hasta") LocalDate hasta);
 }

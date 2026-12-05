@@ -51,4 +51,12 @@ public interface ObligacionRepository extends JpaRepository<Obligacion, Integer>
     /** Obligaciones con saldo de un tercero, las mas antiguas primero (para pagarlas en orden). */
     @Query("select o from Obligacion o where o.terceroId = :terceroId and o.anulada = false order by o.fechaVencimiento asc, o.id asc")
     List<Obligacion> vigentesDeTercero(@Param("terceroId") Integer terceroId);
+
+    @Query("select count(o) from Obligacion o where o.anulada = false and o.estadoAprobacion = 'PENDIENTE' "
+            + "and o.fechaEmision >= :desde and o.fechaEmision <= :hasta")
+    long contarPorAprobar(@Param("desde") java.time.LocalDate desde, @Param("hasta") java.time.LocalDate hasta);
+
+    @Query("select count(o) from Obligacion o where o.anulada = false and o.tipoSoporte = 'SIN_SOPORTE' "
+            + "and o.fechaEmision >= :desde and o.fechaEmision <= :hasta")
+    long contarSinSoporte(@Param("desde") java.time.LocalDate desde, @Param("hasta") java.time.LocalDate hasta);
 }
