@@ -60,6 +60,20 @@ public class GastoController {
         return service.anular(id, req == null ? null : req.motivo());
     }
 
+    @GetMapping("/{id}/reparto")
+    @RequiresPermission("ver_gastos")
+    public com.varcal.cheermanager.Service.Costos.CentroCostoService.Reparto reparto(@PathVariable Integer id) {
+        return service.reparto(id);
+    }
+
+    /** Reparte el gasto entre centros de costo (por porcentaje o por valor); sin lineas lo deja sin asignar. */
+    @PutMapping("/{id}/reparto")
+    @RequiresPermission("registrar_gasto")
+    public com.varcal.cheermanager.Service.Costos.CentroCostoService.Reparto repartir(
+            @PathVariable Integer id, @RequestBody List<com.varcal.cheermanager.Service.Costos.CentroCostoService.LineaRequest> lineas) {
+        return service.repartir(id, lineas);
+    }
+
     /** Aprobar un gasto recurrente pendiente; puede ajustar los valores antes (solo mientras esta pendiente). */
     @PostMapping("/{id}/aprobar")
     @RequiresPermission("aprobar_gasto")

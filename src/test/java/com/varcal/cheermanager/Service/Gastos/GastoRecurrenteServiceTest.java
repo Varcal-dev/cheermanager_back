@@ -8,6 +8,7 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.varcal.cheermanager.Service.Costos.CentroCostoService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -28,6 +29,7 @@ class GastoRecurrenteServiceTest {
     final List<CategoriaGasto> cats = new ArrayList<>();
     int seq = 1;
     final com.varcal.cheermanager.testsupport.PeriodosFalsos periodos = new com.varcal.cheermanager.testsupport.PeriodosFalsos();
+    final com.varcal.cheermanager.testsupport.CentrosFalsos centros = new com.varcal.cheermanager.testsupport.CentrosFalsos();
     GastoRecurrenteService s;
     GastosRecurrentesJob job;
 
@@ -55,7 +57,7 @@ class GastoRecurrenteServiceTest {
                 .on("findById", a -> terceros.stream().filter(t -> t.getId().equals(a[0])).findFirst()));
         var catRepo = Fakes.proxy(CategoriaGastoRepository.class, new Repo()
                 .on("findById", a -> cats.stream().filter(c -> c.getId().equals(a[0])).findFirst()));
-        s = new GastoRecurrenteService(recRepo, oblRepo, terceroRepo, catRepo, periodos.servicio);
+        s = new GastoRecurrenteService(recRepo, oblRepo, terceroRepo, catRepo, periodos.servicio, centros.servicio);
         job = new GastosRecurrentesJob(null, s, true);
         Tercero t = new Tercero();
         t.setId(100);
@@ -220,7 +222,7 @@ class GastoRecurrenteServiceTest {
                 .on("findById", a -> plantillas.stream().findFirst())
                 .on("findByActivaTrue", a -> plantillas)), repoCiego,
                 Fakes.proxy(TerceroRepository.class, new Repo().on("findById", a -> terceros.stream().findFirst())),
-                Fakes.proxy(CategoriaGastoRepository.class, new Repo()), periodos.servicio);
+                Fakes.proxy(CategoriaGastoRepository.class, new Repo()), periodos.servicio, centros.servicio);
         var r = new GastosRecurrentesJob(null, sCiego, true).generarClubActual(LocalDate.of(2026, 12, 3));
         assertEquals(0, r.generadas());
         assertTrue(r.errores().isEmpty());
@@ -235,5 +237,31 @@ class GastoRecurrenteServiceTest {
         periodos.filas.get(0).setEstado("ABIERTO");
         assertEquals(1, s.generar(d.id(), LocalDate.of(2026, 12, 3)));
         assertEquals(3, obls.size());
+    }
+
+    @Test
+    void elGastoGeneradoHeredaElRepartoDeLaPlantilla() {
+        Integer a = centros.centro("Grupo Élite"), b = centros.centro("Administración general");
+        var d = s.crear(new RecurrenteRequest(100, 200, "Arriendo sede", new BigDecimal("1000001"), BigDecimal.ZERO, BigDecimal.ZERO, "RECIBO", 1, 1, 0,
+                LocalDate.of(2026, 11, 1), null, false, true,
+                List.of(new CentroCostoService.LineaRequest(a, new BigDecimal("70"), null), new CentroCostoService.LineaRequest(b, new BigDecimal("30"), null))));
+        assertEquals(2, d.reparto().size());
+        assertEquals(1, s.generar(d.id(), LocalDate.of(2026, 11, 3)));
+        var ds = centros.distribuciones.stream().filter(x -> "OBLIGACION".equals(x.getEntidadTipo())).toList();
+        assertEquals(2, ds.size());
+        assertEquals(0, new BigDecimal("1000001.00").compareTo(ds.stream().map(x -> x.getValor()).reduce(BigDecimal.ZERO, BigDecimal::add)));
+    }
+
+    @Test
+    void cambiarElRepartoDeLaPlantillaNoTocaLosGastosYaGenerados() {
+        Integer a = centros.centro("Grupo Élite");
+        var d = s.crear(new RecurrenteRequest(100, 200, "Arriendo sede", new BigDecimal("1000"), BigDecimal.ZERO, BigDecimal.ZERO, "RECIBO", 1, 1, 0,
+                LocalDate.of(2026, 11, 1), null, false, true, List.of(new CentroCostoService.LineaRequest(a, new BigDecimal("100"), null))));
+        s.generar(d.id(), LocalDate.of(2026, 11, 3));
+        var antes = centros.distribuciones.stream().filter(x -> "OBLIGACION".equals(x.getEntidadTipo())).count();
+        s.actualizar(d.id(), new RecurrenteRequest(100, 200, "Arriendo sede", new BigDecimal("1000"), BigDecimal.ZERO, BigDecimal.ZERO, "RECIBO", 1, 1, 0,
+                LocalDate.of(2026, 11, 1), null, false, true, List.of()));
+        assertEquals(0, s.listar().get(0).reparto().size());
+        assertEquals(antes, centros.distribuciones.stream().filter(x -> "OBLIGACION".equals(x.getEntidadTipo())).count());
     }
 }

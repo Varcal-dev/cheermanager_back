@@ -36,14 +36,23 @@ public class GastoRecurrenteService {
     public record RecurrenteRequest(Integer terceroId, Integer categoriaId, String concepto, BigDecimal subtotal,
                                     BigDecimal iva, BigDecimal retenciones, String tipoSoporte, Integer cadaMeses,
                                     Integer diaMes, Integer diasParaPagar, LocalDate desde, LocalDate hasta,
-                                    Boolean requiereAprobacion, Boolean activa) {
+                                    Boolean requiereAprobacion, Boolean activa,
+                                    List<com.varcal.cheermanager.Service.Costos.CentroCostoService.LineaRequest> reparto) {
+        /** Sin reparto (null): al crear no guarda reparto; al actualizar no toca el que tenga. */
+        public RecurrenteRequest(Integer terceroId, Integer categoriaId, String concepto, BigDecimal subtotal, BigDecimal iva,
+                                 BigDecimal retenciones, String tipoSoporte, Integer cadaMeses, Integer diaMes, Integer diasParaPagar,
+                                 LocalDate desde, LocalDate hasta, Boolean requiereAprobacion, Boolean activa) {
+            this(terceroId, categoriaId, concepto, subtotal, iva, retenciones, tipoSoporte, cadaMeses, diaMes, diasParaPagar,
+                    desde, hasta, requiereAprobacion, activa, null);
+        }
     }
 
     public record RecurrenteDTO(Integer id, Integer terceroId, String terceroNombre, Integer categoriaId,
                                 String categoriaNombre, String concepto, BigDecimal subtotal, BigDecimal iva,
                                 BigDecimal retenciones, BigDecimal total, String tipoSoporte, Integer cadaMeses,
                                 Integer diaMes, Integer diasParaPagar, LocalDate desde, LocalDate hasta,
-                                Boolean requiereAprobacion, Boolean activa, String ultimoPeriodo, String proximoPeriodo) {
+                                Boolean requiereAprobacion, Boolean activa, String ultimoPeriodo, String proximoPeriodo,
+                                List<com.varcal.cheermanager.Service.Costos.CentroCostoService.LineaDTO> reparto) {
     }
 
     private final GastoRecurrenteRepository recurrentes;
@@ -52,11 +61,14 @@ public class GastoRecurrenteService {
     private final CategoriaGastoRepository categorias;
 
     private final com.varcal.cheermanager.Service.Contabilidad.PeriodoContableService periodos;
+    private final com.varcal.cheermanager.Service.Costos.CentroCostoService centros;
 
     public GastoRecurrenteService(GastoRecurrenteRepository recurrentes, ObligacionRepository obligaciones,
                                   TerceroRepository terceros, CategoriaGastoRepository categorias,
-                                  com.varcal.cheermanager.Service.Contabilidad.PeriodoContableService periodos) {
+                                  com.varcal.cheermanager.Service.Contabilidad.PeriodoContableService periodos,
+                                  com.varcal.cheermanager.Service.Costos.CentroCostoService centros) {
         this.periodos = periodos;
+        this.centros = centros;
         this.recurrentes = recurrentes;
         this.obligaciones = obligaciones;
         this.terceros = terceros;
@@ -77,7 +89,9 @@ public class GastoRecurrenteService {
         r.setActiva(req.activa() == null || req.activa());
         r.setCreadoPor(FacturaService.usuarioActualId());
         r.setCreadoEn(LocalDateTime.now());
-        return aDto(recurrentes.save(r));
+        r = recurrentes.save(r);
+        if (req.reparto() != null) centros.reemplazar(com.varcal.cheermanager.Models.Costos.DistribucionCosto.RECURRENTE, r.getId(), null, req.reparto());
+        return aDto(r);
     }
 
     /** Los cambios aplican a los periodos que aun no se han generado; los ya generados no se tocan. */
@@ -87,7 +101,10 @@ public class GastoRecurrenteService {
                 .orElseThrow(() -> new IllegalArgumentException("Gasto recurrente no encontrado"));
         aplicar(r, req);
         if (req.activa() != null) r.setActiva(req.activa());
-        return aDto(recurrentes.save(r));
+        r = recurrentes.save(r);
+        // null = no tocar el reparto; lista vacia = quitarlo. Solo afecta a los gastos que se generen desde ahora.
+        if (req.reparto() != null) centros.reemplazar(com.varcal.cheermanager.Models.Costos.DistribucionCosto.RECURRENTE, r.getId(), null, req.reparto());
+        return aDto(r);
     }
 
     private void aplicar(GastoRecurrente r, RecurrenteRequest req) {
@@ -194,7 +211,8 @@ public class GastoRecurrenteService {
             o.setPeriodo(p.toString());
             o.setEstadoAprobacion(Boolean.TRUE.equals(r.getRequiereAprobacion()) ? Obligacion.PENDIENTE : Obligacion.APROBADA);
             o.setCreadoEn(LocalDateTime.now());
-            obligaciones.saveAndFlush(o);
+            o = obligaciones.saveAndFlush(o);
+            centros.heredarDePlantilla(r.getId(), o.getId(), o.getTotal());
             creadas++;
         }
         return creadas;
@@ -210,6 +228,7 @@ public class GastoRecurrenteService {
                 r.getConcepto(), r.getSubtotal(), r.getIva(), r.getRetenciones(),
                 r.getSubtotal().add(r.getIva()).subtract(r.getRetenciones()), r.getTipoSoporte(), r.getCadaMeses(),
                 r.getDiaMes(), r.getDiasParaPagar(), r.getDesde(), r.getHasta(), r.getRequiereAprobacion(), r.getActiva(),
-                ultimo, proximo == null ? null : proximo.toString());
+                ultimo, proximo == null ? null : proximo.toString(),
+                r.getId() == null ? List.of() : centros.obtener(com.varcal.cheermanager.Models.Costos.DistribucionCosto.RECURRENTE, r.getId(), null).lineas());
     }
 }

@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.varcal.cheermanager.Service.Costos.CentroCostoService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -36,6 +37,7 @@ class GastoServiceTest {
     final Repo oblRepoFake = new Repo();
     int seq = 1;
     TesoreriaFalsa tes;
+    final com.varcal.cheermanager.testsupport.CentrosFalsos centros = new com.varcal.cheermanager.testsupport.CentrosFalsos();
     GastoService s;
     Integer caja;
 
@@ -70,7 +72,7 @@ class GastoServiceTest {
                 .on("findByPagoId", a -> aps.stream().filter(x -> x.getPagoId().equals(a[0])).toList())
                 .on("aplicadoAObligacion", a -> aplicadoObl(a[0]))
                 .on("aplicadoDePago", a -> aplicadoPago(a[0])));
-        s = new GastoService(Fakes.proxy(ObligacionRepository.class, oblRepoFake), pagoRepo, apRepo, terceroRepo, catRepo, tes.servicio, tes.periodos.servicio);
+        s = new GastoService(Fakes.proxy(ObligacionRepository.class, oblRepoFake), pagoRepo, apRepo, terceroRepo, catRepo, tes.servicio, tes.periodos.servicio, centros.servicio);
         Tercero t = new Tercero();
         t.setId(100);
         t.setNombre("Papelería Central");
@@ -370,5 +372,98 @@ class GastoServiceTest {
         assertThrows(IllegalArgumentException.class, () -> crear("1000"));
         tes.periodos.filas.get(0).setEstado("ABIERTO");
         assertDoesNotThrow(() -> crear("1000"));
+    }
+
+    // ---------------- Reparto por centros de costo (F2 2.1) ----------------
+
+    static CentroCostoService.LineaRequest pct(Integer c, String p) { return new CentroCostoService.LineaRequest(c, new BigDecimal(p), null); }
+    static CentroCostoService.LineaRequest val(Integer c, String v) { return new CentroCostoService.LineaRequest(c, null, new BigDecimal(v)); }
+
+    BigDecimal sumaValores() {
+        return centros.distribuciones.stream().map(d -> d.getValor()).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    @Test
+    void elRepartoPorPorcentajeSumaExactamenteElTotalDelGasto() {
+        Integer a = centros.centro("Grupo A"), b = centros.centro("Grupo B"), c = centros.centro("Administración general");
+        var g = crear("100001");   // 100001 / 3 no es exacto
+        var r = s.repartir(g.id(), List.of(pct(a, "33.3333"), pct(b, "33.3333"), pct(c, "33.3334")));
+        assertEquals(3, r.lineas().size());
+        assertEquals(0, g.total().compareTo(sumaValores()));
+        assertEquals(0, r.sinAsignar().signum());
+    }
+
+    @Test
+    void elRepartoPorValorDebeSumarElTotal() {
+        Integer a = centros.centro("Grupo A"), b = centros.centro("Grupo B");
+        var g = crear("100000");
+        var ex = assertThrows(IllegalArgumentException.class, () -> s.repartir(g.id(), List.of(val(a, "60000"), val(b, "30000"))));
+        assertTrue(ex.getMessage().contains("suma 90000"));
+        assertTrue(centros.distribuciones.isEmpty(), "un reparto invalido no deja nada guardado");
+        s.repartir(g.id(), List.of(val(a, "60000"), val(b, "40000")));
+        assertEquals(0, new BigDecimal("100000").compareTo(sumaValores()));
+    }
+
+    @Test
+    void losPorcentajesDebenSumar100YNoSePuedeMezclarModos() {
+        Integer a = centros.centro("Grupo A"), b = centros.centro("Grupo B");
+        var g = crear("100000");
+        assertThrows(IllegalArgumentException.class, () -> s.repartir(g.id(), List.of(pct(a, "60"), pct(b, "30"))));
+        assertThrows(IllegalArgumentException.class, () -> s.repartir(g.id(), List.of(pct(a, "60"), val(b, "40000"))));
+        assertThrows(IllegalArgumentException.class, () -> s.repartir(g.id(), List.of(pct(a, "50"), pct(a, "50"))));
+        assertThrows(IllegalArgumentException.class, () -> s.repartir(g.id(), List.of(new CentroCostoService.LineaRequest(a, new BigDecimal("50"), new BigDecimal("1")), pct(b, "50"))));
+        assertThrows(IllegalArgumentException.class, () -> s.repartir(g.id(), List.of(pct(999, "100"))));
+    }
+
+    @Test
+    void unCentroInactivoNoRecibeRepartos() {
+        Integer a = centros.centro("Grupo A");
+        centros.servicio.actualizar(a, new CentroCostoService.CentroRequest("Grupo A", "OTRO", null, null, false));
+        var g = crear("1000");
+        var ex = assertThrows(IllegalArgumentException.class, () -> s.repartir(g.id(), List.of(pct(a, "100"))));
+        assertTrue(ex.getMessage().contains("inactivo"));
+    }
+
+    @Test
+    void sePuedeRepartirAlCrearYQuitarElRepartoDejaElGastoSinAsignar() {
+        Integer a = centros.centro("Grupo A");
+        var req = new ObligacionRequest(100, 200, "Compra de colchonetas", EMISION, EMISION.plusDays(10), new BigDecimal("50000"), null, null,
+                "RECIBO", null, null, null, List.of(pct(a, "100")));
+        var g = s.crear(req).obligacion();
+        assertEquals(1, s.reparto(g.id()).lineas().size());
+        s.repartir(g.id(), List.of());
+        var r = s.reparto(g.id());
+        assertTrue(r.lineas().isEmpty());
+        assertEquals(0, g.total().compareTo(r.sinAsignar()));
+    }
+
+    @Test
+    void siElRepartoDeLaCreacionFallaElGastoNoSeQueda() {
+        var req = new ObligacionRequest(100, 200, "Compra de colchonetas", EMISION, EMISION.plusDays(10), new BigDecimal("50000"), null, null,
+                "RECIBO", null, null, null, List.of(pct(999, "100")));
+        assertThrows(IllegalArgumentException.class, () -> s.crear(req));
+    }
+
+    @Test
+    void unGastoAnuladoOEnMesEntregadoNoSeReparte() {
+        Integer a = centros.centro("Grupo A");
+        var g = crear("1000");
+        tes.periodos.entregado("2026-11");
+        assertThrows(IllegalArgumentException.class, () -> s.repartir(g.id(), List.of(pct(a, "100"))));
+        tes.periodos.filas.get(0).setEstado("ABIERTO");
+        s.anular(g.id(), "Error de digitación");
+        var ex = assertThrows(IllegalArgumentException.class, () -> s.repartir(g.id(), List.of(pct(a, "100"))));
+        assertTrue(ex.getMessage().contains("anulado"));
+    }
+
+    @Test
+    void alAjustarElValorAlAprobarElRepartoSeReescalaYSigueSumandoElTotal() {
+        Integer a = centros.centro("Grupo A"), b = centros.centro("Grupo B");
+        var g = crear("100000");
+        s.repartir(g.id(), List.of(pct(a, "70"), pct(b, "30")));
+        // simula el gasto pendiente de una plantilla
+        obls.stream().filter(o -> o.getId().equals(g.id())).findFirst().get().setEstadoAprobacion("PENDIENTE");
+        var ap = s.aprobar(g.id(), new GastoService.Ajuste(new BigDecimal("123457"), BigDecimal.ZERO, BigDecimal.ZERO));
+        assertEquals(0, ap.total().compareTo(sumaValores()));
     }
 }
