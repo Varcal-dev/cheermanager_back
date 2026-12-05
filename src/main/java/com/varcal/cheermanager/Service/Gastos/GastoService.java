@@ -44,7 +44,15 @@ public class GastoService {
     public record ObligacionRequest(Integer terceroId, Integer categoriaId, String concepto, LocalDate fechaEmision,
                                     LocalDate fechaVencimiento, BigDecimal subtotal, BigDecimal iva,
                                     BigDecimal retenciones, String tipoSoporte, String numeroSoporte, String cufe,
-                                    PagarAhora pagarAhora) {
+                                    PagarAhora pagarAhora,
+                                    List<com.varcal.cheermanager.Service.Costos.CentroCostoService.LineaRequest> reparto) {
+        /** Sin reparto: el gasto queda «sin asignar». */
+        public ObligacionRequest(Integer terceroId, Integer categoriaId, String concepto, LocalDate fechaEmision,
+                                 LocalDate fechaVencimiento, BigDecimal subtotal, BigDecimal iva, BigDecimal retenciones,
+                                 String tipoSoporte, String numeroSoporte, String cufe, PagarAhora pagarAhora) {
+            this(terceroId, categoriaId, concepto, fechaEmision, fechaVencimiento, subtotal, iva, retenciones, tipoSoporte,
+                    numeroSoporte, cufe, pagarAhora, null);
+        }
     }
 
     public record AplicacionRequest(Integer obligacionId, BigDecimal monto) {
@@ -81,12 +89,15 @@ public class GastoService {
     private final TesoreriaService tesoreria;
 
     private final com.varcal.cheermanager.Service.Contabilidad.PeriodoContableService periodos;
+    private final com.varcal.cheermanager.Service.Costos.CentroCostoService centros;
 
     public GastoService(ObligacionRepository obligaciones, PagoTerceroRepository pagos,
                         PagoAplicacionRepository aplicaciones, TerceroRepository terceros,
                         CategoriaGastoRepository categorias, TesoreriaService tesoreria,
-                        com.varcal.cheermanager.Service.Contabilidad.PeriodoContableService periodos) {
+                        com.varcal.cheermanager.Service.Contabilidad.PeriodoContableService periodos,
+                        com.varcal.cheermanager.Service.Costos.CentroCostoService centros) {
         this.periodos = periodos;
+        this.centros = centros;
         this.obligaciones = obligaciones;
         this.pagos = pagos;
         this.aplicaciones = aplicaciones;
@@ -145,6 +156,9 @@ public class GastoService {
         o.setCreadoPor(FacturaService.usuarioActualId());
         o.setCreadoEn(LocalDateTime.now());
         o = obligaciones.save(o);
+        if (req.reparto() != null && !req.reparto().isEmpty()) {
+            centros.reemplazar(com.varcal.cheermanager.Models.Costos.DistribucionCosto.OBLIGACION, o.getId(), total, req.reparto());
+        }
 
         PagoTercero pago = null;
         String aviso = null;
@@ -202,6 +216,25 @@ public class GastoService {
         return aDto(obligaciones.save(o), new Caches());
     }
 
+    // ---------------- Reparto por centros de costo (F2 2.1) ----------------
+
+    @Transactional(readOnly = true)
+    public com.varcal.cheermanager.Service.Costos.CentroCostoService.Reparto reparto(Integer id) {
+        Obligacion o = buscarObligacion(id);
+        return centros.obtener(com.varcal.cheermanager.Models.Costos.DistribucionCosto.OBLIGACION, o.getId(), o.getTotal());
+    }
+
+    /** Cambia el reparto (sin lineas = sin asignar). Un gasto anulado o de un mes entregado no se reparte de nuevo. */
+    @Transactional
+    public com.varcal.cheermanager.Service.Costos.CentroCostoService.Reparto repartir(
+            Integer id, List<com.varcal.cheermanager.Service.Costos.CentroCostoService.LineaRequest> lineas) {
+        Obligacion o = obligaciones.findByIdForUpdate(id == null ? -1 : id)
+                .orElseThrow(() -> new IllegalArgumentException("Gasto no encontrado"));
+        if (Boolean.TRUE.equals(o.getAnulada())) throw new IllegalArgumentException("El gasto está anulado: no se puede repartir");
+        periodos.exigirAbierto(o.getFechaEmision());
+        return centros.reemplazar(com.varcal.cheermanager.Models.Costos.DistribucionCosto.OBLIGACION, o.getId(), o.getTotal(), lineas);
+    }
+
     // ---------------- Aprobacion (F1 1.5) ----------------
 
     /** Quien aprueba puede corregir los valores mientras el gasto esta pendiente; aprobado, el valor queda fijo. */
@@ -218,6 +251,7 @@ public class GastoService {
         periodos.exigirAbierto(o.getFechaEmision());
         if (ajuste != null && ajuste.subtotal() != null) {
             aplicarMontos(o, ajuste.subtotal(), ajuste.iva(), ajuste.retenciones());
+            centros.reescalar(o.getId(), o.getTotal());
         }
         o.setEstadoAprobacion(Obligacion.APROBADA);
         o.setAprobadoPor(FacturaService.usuarioActualId());
