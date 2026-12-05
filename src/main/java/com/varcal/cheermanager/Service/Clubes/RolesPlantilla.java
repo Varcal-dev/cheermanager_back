@@ -26,6 +26,7 @@ public final class RolesPlantilla {
     public static final String ASISTENTE = "Asistente";
     public static final String TESORERO = "Tesorero";
     public static final String INVENTARIO = "Encargado de Inventario";
+    public static final String CONTADOR = "Contador";
     /** Acceso al portal de solo lectura (cada usuario ve unicamente lo suyo / de sus deportistas). */
     public static final String PERMISO_PORTAL = "acceder_portal";
     public static final String SUPERADMIN = "Super Administrador";
@@ -118,7 +119,7 @@ public final class RolesPlantilla {
             "ver_auditoria_descuentos_convenios", "ver_auditoria_financiera", "ver_convenio", "ver_dash_eventos",
             "ver_dash_finanzas", "ver_dash_tienda", "ver_tesoreria", "gestionar_cuentas", "registrar_egreso", "anular_movimiento",
             "ver_terceros", "gestionar_terceros", "gestionar_categorias", "ver_soportes", "subir_soportes", "retirar_soportes", "ver_gastos", "registrar_gasto", "pagar_gasto", "anular_gasto", "ver_dashboard", "ver_descuento", "ver_evento", "ver_factura",
-            "ver_mi_perfil", "ver_notificacion", "ver_pago", "ver_permisos", "ver_plan_pago", "ver_producto",
+            "ver_mi_perfil", "ver_notificacion", "ver_pago", "ver_permisos", "ver_plan_pago", "ver_producto", "cerrar_periodo", "descargar_paquete_contable", "gestionar_centros_costo",
             "ver_venta", "ver_caja", "cerrar_caja", "conciliar_pagos");
 
     /**
@@ -130,6 +131,12 @@ public final class RolesPlantilla {
             "ver_dashboard", "ver_mi_perfil", "ver_movimiento_inventario", "ver_notificacion", "ver_permisos",
             "ver_producto", "ver_venta");
 
+    /** Contador (F1 1.7): solo consulta del modulo financiero y codigo contable; no registra ni paga nada. */
+    public static final Set<String> CONTADOR_PERMISOS = Set.of(
+            "ver_tesoreria", "ver_gastos", "ver_terceros", "ver_soportes", "ver_caja", "ver_factura", "ver_pago",
+            "generar_reporte_financiero", "editar_codigo_contable", "descargar_paquete_contable", "ver_dashboard", "ver_dash_inicio", "ver_mi_perfil",
+            "ver_permisos");
+
     /** Rol adicional de plantilla: nombre, descripcion y permisos. */
     public record RolBase(String nombre, String descripcion, Set<String> permisos) {
     }
@@ -140,5 +147,6 @@ public final class RolesPlantilla {
             new RolBase(COORDINADOR, "Gestiona personas, inscripciones, horarios y organizacion administrativa", COORDINADOR_PERMISOS),
             new RolBase(ASISTENTE, "Asistente del entrenador con permisos operativos limitados", ASISTENTE_PERMISOS),
             new RolBase(TESORERO, "Responsable de finanzas, pagos, facturacion y planes de pago", TESORERO_PERMISOS),
-            new RolBase(INVENTARIO, "Gestiona productos, inventario, movimientos y ventas", INVENTARIO_PERMISOS));
+            new RolBase(INVENTARIO, "Gestiona productos, inventario, movimientos y ventas", INVENTARIO_PERMISOS),
+            new RolBase(CONTADOR, "Consulta los registros financieros, asigna el codigo contable y descarga el paquete mensual", CONTADOR_PERMISOS));
 }

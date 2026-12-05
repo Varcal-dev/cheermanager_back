@@ -8,4 +8,6 @@ import com.varcal.cheermanager.Models.Gastos.Soporte;
 
 public interface SoporteRepository extends JpaRepository<Soporte, Integer> {
     List<Soporte> findByEntidadTipoAndEntidadIdOrderByIdDesc(String entidadTipo, Integer entidadId);
+
+    List<Soporte> findByEntidadTipoAndEntidadIdInOrderByIdAsc(String entidadTipo, java.util.Collection<Integer> entidadIds);
 }

@@ -19,7 +19,7 @@ import org.springframework.web.multipart.MultipartFile;
 import com.varcal.cheermanager.Service.Caja.ConciliacionService;
 import com.varcal.cheermanager.Utils.RequiresPermission;
 
-/** Conciliacion de pagos no efectivo contra el extracto del banco. Permiso del club (V15): conciliar_pagos. */
+/** Conciliacion de ingresos y egresos no efectivo contra el extracto del banco. Permiso del club (V15): conciliar_pagos. */
 @RestController
 @RequestMapping("/api/conciliacion")
 public class ConciliacionController {
@@ -49,6 +49,22 @@ public class ConciliacionController {
     @RequiresPermission("conciliar_pagos")
     public Map<String, Object> marcar(@RequestBody MarcarRequest req) {
         return Map.of("actualizados", conciliacion.marcar(req.ids(), req.conciliado()));
+    }
+
+    /** Egresos, pagos a terceros, abonos de viaje y traslados de cuentas no efectivo (1.6). */
+    @GetMapping("/movimientos")
+    @RequiresPermission("conciliar_pagos")
+    public List<ConciliacionService.MovimientoFila> movimientos(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
+            @RequestParam(required = false) Boolean conciliado) {
+        return conciliacion.listarMovimientos(desde, hasta, conciliado);
+    }
+
+    @PostMapping("/marcar-movimientos")
+    @RequiresPermission("conciliar_pagos")
+    public Map<String, Object> marcarMovimientos(@RequestBody MarcarRequest req) {
+        return Map.of("actualizados", conciliacion.marcarMovimientos(req.ids(), req.conciliado()));
     }
 
     @PatchMapping("/pagos/{id}/referencia")

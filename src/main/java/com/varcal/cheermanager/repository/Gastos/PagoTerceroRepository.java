@@ -22,4 +22,7 @@ public interface PagoTerceroRepository extends JpaRepository<PagoTercero, Intege
 
     /** Pagos vigentes de un tercero, para calcular su saldo a favor. */
     List<PagoTercero> findByTerceroIdAndAnuladoFalse(Integer terceroId);
+
+    @Query("select p from PagoTercero p where p.fecha between :desde and :hasta order by p.fecha asc, p.id asc")
+    List<PagoTercero> delMes(@Param("desde") java.time.LocalDate desde, @Param("hasta") java.time.LocalDate hasta);
 }

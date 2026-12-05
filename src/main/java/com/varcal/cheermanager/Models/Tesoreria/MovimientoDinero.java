@@ -88,6 +88,13 @@ public class MovimientoDinero {
     @Column(name = "categoria_id")
     private Integer categoriaId;
 
+    /** Conciliacion con el extracto del banco (1.6). Un movimiento conciliado no se anula sin quitar antes la marca. */
+    @Column(name = "conciliado_en")
+    private LocalDateTime conciliadoEn;
+
+    @Column(name = "conciliado_por")
+    private Integer conciliadoPor;
+
     @Column(name = "anulado", nullable = false)
     private Boolean anulado = Boolean.FALSE;
 

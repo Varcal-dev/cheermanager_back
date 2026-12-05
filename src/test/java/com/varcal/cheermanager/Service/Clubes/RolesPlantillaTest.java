@@ -34,7 +34,12 @@ class RolesPlantillaTest {
                 + leer("db/migration/V51__tesoreria_cuentas_y_movimientos.sql") + "\n"
                 + leer("db/migration/V52__tesoreria_egresos_traslados.sql") + "\n"
                 + leer("db/migration/V53__terceros_categorias_soportes.sql")
-                + leer("db/migration/V54__gastos_obligaciones_y_pagos.sql");
+                + leer("db/migration/V54__gastos_obligaciones_y_pagos.sql")
+                + leer("db/migration/V55__gastos_recurrentes_y_aprobacion.sql")
+                + leer("db/migration/V56__conciliacion_de_movimientos.sql")
+                + leer("db/migration/V57__periodos_contables_y_rol_contador.sql")
+                + leer("db/migration/V58__permiso_descargar_paquete_contable.sql")
+                + leer("db/migration/V59__centros_costo_y_distribuciones.sql");
         // Sin comentarios SQL: V2 tiene un ";" dentro de un comentario que cortaba el bloque INSERT.
         sql = sql.replaceAll("(?m)--[^\\n]*", "");
         Set<String> nombres = new HashSet<>();
@@ -69,7 +74,7 @@ class RolesPlantillaTest {
     @Test
     void losRolesAdicionalesTienenLosNombresDeRatels() {
         assertEquals(Set.of("Director Deportivo", "Coordinador Administrativo", "Asistente", "Tesorero",
-                "Encargado de Inventario"),
+                "Encargado de Inventario", "Contador"),
                 RolesPlantilla.ROLES_ADICIONALES.stream().map(RolesPlantilla.RolBase::nombre)
                         .collect(java.util.stream.Collectors.toSet()));
     }
