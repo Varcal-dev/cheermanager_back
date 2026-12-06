@@ -112,4 +112,9 @@ public interface PagoRepository extends JpaRepository<Pago, Integer> {
     @Query("SELECT p FROM Pago p WHERE p.estado = 'Pagado' AND p.fecha BETWEEN :desde AND :hasta "
             + "AND LOWER(p.metodoPago.metodo) <> 'efectivo' ORDER BY p.fecha DESC, p.id DESC")
     List<Pago> findNoEfectivoPagadosEnRango(@Param("desde") LocalDate desde, @Param("hasta") LocalDate hasta);
+
+    /** Lo ya cobrado (pagos confirmados) de las facturas no anuladas emitidas en el rango. */
+    @Query("SELECT COALESCE(SUM(p.monto), 0) FROM Pago p WHERE p.estado = 'Pagado' AND p.factura.anulada = false "
+            + "AND p.factura.fechaEmision BETWEEN :desde AND :hasta")
+    BigDecimal recaudadoDeFacturasEmitidas(@Param("desde") java.time.LocalDate desde, @Param("hasta") java.time.LocalDate hasta);
 }

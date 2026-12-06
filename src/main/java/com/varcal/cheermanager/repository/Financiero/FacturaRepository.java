@@ -112,4 +112,11 @@ public interface FacturaRepository extends JpaRepository<Factura, Integer> {
                                @Param("hasta") LocalDate hasta,
                                @Param("hoy") LocalDate hoy,
                                Pageable pageable);
+
+    /** [personaId, suma del total] de las facturas NO anuladas emitidas en el rango. */
+    @Query("SELECT f.persona.id, SUM(f.total) FROM Factura f WHERE f.anulada = false AND f.fechaEmision BETWEEN :desde AND :hasta GROUP BY f.persona.id")
+    List<Object[]> facturadoPorPersona(@Param("desde") LocalDate desde, @Param("hasta") LocalDate hasta);
+
+    @Query("SELECT COALESCE(SUM(f.total), 0) FROM Factura f WHERE f.anulada = false AND f.fechaEmision BETWEEN :desde AND :hasta")
+    java.math.BigDecimal totalFacturado(@Param("desde") LocalDate desde, @Param("hasta") LocalDate hasta);
 }
