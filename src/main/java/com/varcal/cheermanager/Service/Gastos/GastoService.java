@@ -91,6 +91,9 @@ public class GastoService {
     private final com.varcal.cheermanager.Service.Contabilidad.PeriodoContableService periodos;
     private final com.varcal.cheermanager.Service.Costos.CentroCostoService centros;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.varcal.cheermanager.repository.Personas.HoraEntrenadorRepository horasPersonal;
+
     public GastoService(ObligacionRepository obligaciones, PagoTerceroRepository pagos,
                         PagoAplicacionRepository aplicaciones, TerceroRepository terceros,
                         CategoriaGastoRepository categorias, TesoreriaService tesoreria,
@@ -213,6 +216,8 @@ public class GastoService {
         o.setMotivoAnulacion(m);
         o.setAnuladaPor(FacturaService.usuarioActualId());
         o.setAnuladaEn(LocalDateTime.now());
+        // F3 3.2: si el gasto pagaba horas del personal, esas horas quedan libres para liquidarse de nuevo.
+        if (horasPersonal != null) horasPersonal.liberarDeObligacion(o.getId());
         return aDto(obligaciones.save(o), new Caches());
     }
 
@@ -274,6 +279,8 @@ public class GastoService {
         o.setMotivoAnulacion(m);
         o.setAnuladaPor(FacturaService.usuarioActualId());
         o.setAnuladaEn(LocalDateTime.now());
+        // F3 3.2: si el gasto pagaba horas del personal, esas horas quedan libres para liquidarse de nuevo.
+        if (horasPersonal != null) horasPersonal.liberarDeObligacion(o.getId());
         return aDto(obligaciones.save(o), new Caches());
     }
 
