@@ -35,6 +35,9 @@ public class MovimientoInventarioService {
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired(required = false)
+    private com.varcal.cheermanager.repository.Gastos.TerceroRepository terceroRepository;
+
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -74,6 +77,16 @@ public class MovimientoInventarioService {
         Usuario usuario = userRepository.findById(AuthenticatedUserUtil.getCurrentUserId())
                 .orElseThrow(() -> new RuntimeException("Usuario autenticado no encontrado en base de datos"));
 
+        // F2 2.5: costo, proveedor y referencia solo tienen sentido en una entrada (compra). No se crea ningun gasto.
+        if (tipo != TipoMovimiento.entrada
+                && (dto.getCostoUnitario() != null || dto.getProveedorId() != null
+                        || (dto.getReferencia() != null && !dto.getReferencia().isBlank()))) {
+            throw new RuntimeException("El costo, el proveedor y la referencia solo se registran en las entradas");
+        }
+        if (dto.getProveedorId() != null && terceroRepository != null && terceroRepository.findById(dto.getProveedorId()).isEmpty()) {
+            throw new RuntimeException("Proveedor no encontrado");
+        }
+
         int stockActual = variante.getStockActual() != null ? variante.getStockActual() : 0;
         int nuevoStock;
         switch (tipo) {
@@ -91,6 +104,14 @@ public class MovimientoInventarioService {
             default -> throw new RuntimeException("Tipo de movimiento inválido");
         }
 
+        // Promedio ponderado: solo una entrada con costo lo mueve. Las salidas salen al promedio vigente.
+        java.math.BigDecimal costoMovimiento = dto.getCostoUnitario();
+        if (tipo == TipoMovimiento.entrada) {
+            variante.setCostoPromedio(CostoPromedio.tras(stockActual, variante.getCostoPromedio(), dto.getCantidad(), dto.getCostoUnitario()));
+        } else if (tipo == TipoMovimiento.salida) {
+            costoMovimiento = variante.getCostoPromedio();
+        }
+
         variante.setStockActual(nuevoStock);
         productoVarianteRepository.save(variante);
 
@@ -101,6 +122,9 @@ public class MovimientoInventarioService {
         movimiento.setMotivo(dto.getMotivo());
         movimiento.setFecha(LocalDateTime.now());
         movimiento.setUsuario(usuario);
+        movimiento.setCostoUnitario(costoMovimiento);
+        movimiento.setProveedorId(dto.getProveedorId());
+        movimiento.setReferencia(dto.getReferencia() == null || dto.getReferencia().isBlank() ? null : dto.getReferencia().trim());
         return movimientoInventarioRepository.save(movimiento);
     }
 
@@ -120,6 +144,12 @@ public class MovimientoInventarioService {
         dto.setMotivo(m.getMotivo());
         dto.setFecha(m.getFecha());
         dto.setUsuario(m.getUsuario().getUsername());
+        dto.setCostoUnitario(m.getCostoUnitario());
+        dto.setProveedorId(m.getProveedorId());
+        dto.setReferencia(m.getReferencia());
+        if (m.getProveedorId() != null && terceroRepository != null) {
+            terceroRepository.findById(m.getProveedorId()).ifPresent(t -> dto.setProveedor(t.getNombre()));
+        }
         return dto;
     }
 }

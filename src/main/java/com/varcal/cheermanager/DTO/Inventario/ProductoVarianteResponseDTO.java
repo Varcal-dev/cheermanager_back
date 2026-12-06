@@ -15,4 +15,5 @@ public class ProductoVarianteResponseDTO {
     private BigDecimal precioVenta;
     private Integer stockActual; // null si el producto no controla stock
     private Boolean activo;
+    private BigDecimal costoPromedio; // null = sin costo registrado
 }

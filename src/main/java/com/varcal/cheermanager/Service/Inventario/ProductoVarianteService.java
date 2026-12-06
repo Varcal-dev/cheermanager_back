@@ -70,6 +70,14 @@ public class ProductoVarianteService {
         return productoVarianteRepository.save(variante);
     }
 
+    /** Fija a mano el costo promedio (p. ej. para valorar el stock anterior a la funcion). Vacio lo deja «sin costo». */
+    public ProductoVarianteResponseDTO actualizarCosto(Integer id, java.math.BigDecimal nuevoCosto) {
+        if (nuevoCosto != null && nuevoCosto.signum() < 0) throw new RuntimeException("El costo no puede ser negativo");
+        ProductoVariante variante = buscarOFallar(id);
+        variante.setCostoPromedio(nuevoCosto == null ? null : nuevoCosto.setScale(4, java.math.RoundingMode.HALF_UP));
+        return toDTO(productoVarianteRepository.save(variante));
+    }
+
     public void desactivar(Integer id) {
         ProductoVariante variante = buscarOFallar(id);
         variante.setActivo(false);
@@ -92,6 +100,7 @@ public class ProductoVarianteService {
         dto.setPrecioVenta(v.getPrecioVenta());
         dto.setStockActual(v.getStockActual());
         dto.setActivo(v.getActivo());
+        dto.setCostoPromedio(v.getCostoPromedio());
         return dto;
     }
 }

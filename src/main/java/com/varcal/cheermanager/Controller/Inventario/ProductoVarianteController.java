@@ -57,6 +57,23 @@ public class ProductoVarianteController {
         }
     }
 
+    /** F2 2.5: costo promedio por unidad; costoPromedio null lo deja «sin costo». */
+    public record ActualizarCostoDTO(
+            @jakarta.validation.constraints.DecimalMin(value = "0.00", message = "El costo no puede ser negativo")
+            @jakarta.validation.constraints.Digits(integer = 11, fraction = 4, message = "El costo admite hasta 11 enteros y 4 decimales")
+            java.math.BigDecimal costoPromedio) {
+    }
+
+    @PutMapping("/{id}/costo")
+    @RequiresPermission("modificar_producto")
+    public ResponseEntity<?> actualizarCosto(@PathVariable Integer id, @Valid @RequestBody ActualizarCostoDTO body) {
+        try {
+            return ResponseEntity.ok(productoVarianteService.actualizarCosto(id, body.costoPromedio()));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(404).body(ErrorPublico.de(e));
+        }
+    }
+
     @DeleteMapping("/{id}")
     @RequiresPermission("eliminar_producto")
     public ResponseEntity<?> desactivar(@PathVariable Integer id) {

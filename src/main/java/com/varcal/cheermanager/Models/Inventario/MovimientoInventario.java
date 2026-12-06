@@ -60,4 +60,14 @@ public class MovimientoInventario {
     @ManyToOne
     @JoinColumn(name = "usuario_id", nullable = false)
     private Usuario usuario;
+
+    // F2 2.5: costo de la compra (entradas) o promedio al que salio (salidas); proveedor (tercero) y referencia libres.
+    @Column(name = "costo_unitario", precision = 15, scale = 4)
+    private java.math.BigDecimal costoUnitario;
+
+    @Column(name = "proveedor_id")
+    private Integer proveedorId;
+
+    @Column(name = "referencia", length = 60)
+    private String referencia;
 }

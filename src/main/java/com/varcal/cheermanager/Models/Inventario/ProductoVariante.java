@@ -55,4 +55,8 @@ public class ProductoVariante {
 
     @Column(name = "activo", nullable = false)
     private Boolean activo = true;
+
+    // Costo promedio ponderado por unidad (F2 2.5). null = sin costo registrado.
+    @Column(name = "costo_promedio", precision = 15, scale = 4)
+    private BigDecimal costoPromedio;
 }
