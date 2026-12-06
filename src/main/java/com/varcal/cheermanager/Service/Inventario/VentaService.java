@@ -51,6 +51,9 @@ public class VentaService {
     @Autowired
     private FacturaRepository facturaRepository;
 
+    @Autowired(required = false)
+    private com.varcal.cheermanager.Service.Costos.CostoFacturaService costoFactura;
+
     @Autowired
     private FacturaService facturaService;
 
@@ -165,6 +168,7 @@ public class VentaService {
         factura.setConcepto("TIENDA");
         factura.setFechaVencimiento(FacturaService.calcularVencimiento(guardada.getFecha()));
         Factura facturaGuardada = facturaRepository.save(factura);
+        if (costoFactura != null) costoFactura.asignarAlEmitir(facturaGuardada);
 
         guardada.setFactura(facturaGuardada);
         guardada = ventaRepository.save(guardada);

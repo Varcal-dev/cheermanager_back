@@ -199,8 +199,23 @@ public class GrupoEntrenamientoController {
             @Valid @RequestBody AgregarDeportistaRequest request) {
         try {
             String resultado = grupoEntrenamientoService.agregarDeportistaAGrupo(request.getDeportistaId(), grupoId,
-                    request.getObservaciones());
+                    request.getObservaciones(), request.getFechaInicio());
             return ResponseEntity.ok(resultado);
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(ErrorPublico.de(e));
+        }
+    }
+
+    public record FechaInicioRequest(java.time.LocalDate fechaInicio) {
+    }
+
+    @PutMapping("/{grupoId}/deportistas/{deportistaId}/fecha-inicio")
+    @RequiresPermission("modificar_grupo")
+    public ResponseEntity<?> corregirFechaInicio(@PathVariable Integer grupoId, @PathVariable Integer deportistaId,
+            @RequestBody FechaInicioRequest request) {
+        try {
+            return ResponseEntity.ok(grupoEntrenamientoService.corregirFechaInicio(grupoId, deportistaId,
+                    request == null ? null : request.fechaInicio()));
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(ErrorPublico.de(e));
         }

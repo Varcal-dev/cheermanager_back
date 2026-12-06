@@ -61,6 +61,9 @@ public class InscripcionService {
     @Autowired
     private FacturaRepository facturaRepository;
 
+    @Autowired(required = false)
+    private com.varcal.cheermanager.Service.Costos.CostoFacturaService costoFactura;
+
     @Autowired
     private ConvenioRepository convenioRepository;
 
@@ -167,7 +170,9 @@ public class InscripcionService {
         factura.setConcepto(periodo == null ? "INSCRIPCION" : "MENSUALIDAD");
         factura.setFechaVencimiento(FacturaService.calcularVencimiento(fechaEmision));
 
-        return facturaRepository.save(factura);
+        Factura guardada = facturaRepository.save(factura);
+        if (costoFactura != null) costoFactura.asignarAlEmitir(guardada);
+        return guardada;
     }
 
     // ===== Facturación mensual de mensualidades =====
@@ -482,6 +487,7 @@ public class InscripcionService {
                     factura.setDescuento(calculo.descuentoAplicado);
                     factura.setTotal(calculo.total);
                     facturaRepository.save(factura);
+                    if (costoFactura != null) costoFactura.totalCambiado(factura);
                 });
     }
 
