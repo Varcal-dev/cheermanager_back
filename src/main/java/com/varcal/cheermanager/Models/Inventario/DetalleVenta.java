@@ -44,4 +44,8 @@ public class DetalleVenta {
 
     @Column(name = "subtotal", nullable = false, precision = 10, scale = 2)
     private BigDecimal subtotal;
+
+    // Costo unitario congelado al vender (promedio de la variante en ese momento). null = venta sin costo (F2 2.5).
+    @Column(name = "costo_unitario", precision = 15, scale = 4)
+    private BigDecimal costoUnitario;
 }

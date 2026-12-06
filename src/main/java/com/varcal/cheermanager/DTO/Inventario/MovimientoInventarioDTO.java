@@ -20,4 +20,13 @@ public class MovimientoInventarioDTO {
     private Integer cantidad;
     @Size(max = 300, message = "El motivo admite maximo 300 caracteres")
     private String motivo;
+    /** Solo en entradas (compras): costo por unidad. Recalcula el costo promedio de la variante. No crea gasto. */
+    @jakarta.validation.constraints.DecimalMin(value = "0.00", message = "El costo unitario no puede ser negativo")
+    @jakarta.validation.constraints.Digits(integer = 11, fraction = 4, message = "El costo unitario admite hasta 11 enteros y 4 decimales")
+    private java.math.BigDecimal costoUnitario;
+    /** Solo en entradas: proveedor (tercero), opcional. */
+    private Integer proveedorId;
+    /** Solo en entradas: numero de factura de compra u otra referencia, opcional. */
+    @Size(max = 60, message = "La referencia admite maximo 60 caracteres")
+    private String referencia;
 }

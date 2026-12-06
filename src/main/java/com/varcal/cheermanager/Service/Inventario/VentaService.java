@@ -149,6 +149,8 @@ public class VentaService {
             detalle.setCantidad(item.getCantidad());
             detalle.setPrecioUnitario(variante.getPrecioVenta());
             detalle.setSubtotal(subtotal);
+            // F2 2.5: el costo se congela con el promedio vigente al vender (null si la variante no tiene costo).
+            detalle.setCostoUnitario(variante.getCostoPromedio());
             detalles.add(detalle);
         }
 
@@ -320,6 +322,7 @@ public class VentaService {
                     mov.setTipo("entrada");
                     mov.setCantidad(d.getCantidad());
                     mov.setMotivo("Anulación de venta #" + id);
+                    mov.setCostoUnitario(d.getCostoUnitario()); // la unidad vuelve con el costo al que salio
                     movimientoInventarioService.registrar(mov);
                 }
             }

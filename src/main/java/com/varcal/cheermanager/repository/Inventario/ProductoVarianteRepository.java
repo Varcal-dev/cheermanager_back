@@ -19,4 +19,7 @@ public interface ProductoVarianteRepository extends JpaRepository<ProductoVarian
     @Query("SELECT v FROM ProductoVariante v WHERE v.producto.requiereControlStock = true " +
            "AND v.stockActual IS NOT NULL AND v.stockActual <= :umbral AND v.activo = true")
     List<ProductoVariante> findConStockBajo(int umbral);
+
+    /** Variantes con unidades en bodega, para valorar el inventario (F2 2.5). */
+    List<ProductoVariante> findByStockActualGreaterThan(Integer stock);
 }

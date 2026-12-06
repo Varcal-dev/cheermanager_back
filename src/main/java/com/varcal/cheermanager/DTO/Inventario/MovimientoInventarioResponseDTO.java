@@ -15,4 +15,8 @@ public class MovimientoInventarioResponseDTO {
     private String motivo;
     private LocalDateTime fecha;
     private String usuario;
+    private java.math.BigDecimal costoUnitario;
+    private Integer proveedorId;
+    private String proveedor;
+    private String referencia;
 }
