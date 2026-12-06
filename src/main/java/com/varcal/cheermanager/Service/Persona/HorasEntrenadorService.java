@@ -38,7 +38,7 @@ public class HorasEntrenadorService {
     }
 
     public record Registro(Integer id, Integer entrenadorId, String entrenador, Integer grupoId, LocalDate fecha,
-            BigDecimal horas, String descripcion, String origen) {
+            BigDecimal horas, String descripcion, String origen, Integer obligacionId, BigDecimal valorHora) {
     }
 
     public record TotalEntrenador(Integer entrenadorId, String entrenador, BigDecimal horas, int sesiones) {
@@ -98,8 +98,9 @@ public class HorasEntrenadorService {
 
     @Transactional
     public void eliminar(Integer id) {
-        if (repo.findById(id).isEmpty()) {
-            throw new IllegalArgumentException("Registro no encontrado");
+        HoraEntrenador h = repo.findById(id).orElseThrow(() -> new IllegalArgumentException("Registro no encontrado"));
+        if (h.getObligacionId() != null) {
+            throw new IllegalStateException("Esa hora ya se liquidó en un gasto: anula el gasto para liberarla");
         }
         repo.deleteById(id);
     }
@@ -210,7 +211,7 @@ public class HorasEntrenadorService {
 
     private static Registro registro(HoraEntrenador h, String nombre) {
         return new Registro(h.getId(), h.getEntrenadorId(), nombre, h.getGrupoId(), h.getFecha(), h.getHoras(),
-                h.getDescripcion(), h.getOrigen());
+                h.getDescripcion(), h.getOrigen(), h.getObligacionId(), h.getValorHora());
     }
 
     private static String nombre(Entrenador e) {

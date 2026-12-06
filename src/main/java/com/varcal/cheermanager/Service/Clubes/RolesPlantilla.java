@@ -119,7 +119,7 @@ public final class RolesPlantilla {
             "ver_auditoria_descuentos_convenios", "ver_auditoria_financiera", "ver_convenio", "ver_dash_eventos",
             "ver_dash_finanzas", "ver_dash_tienda", "ver_tesoreria", "gestionar_cuentas", "registrar_egreso", "anular_movimiento",
             "ver_terceros", "gestionar_terceros", "gestionar_categorias", "ver_soportes", "subir_soportes", "retirar_soportes", "ver_gastos", "registrar_gasto", "pagar_gasto", "anular_gasto", "ver_dashboard", "ver_descuento", "ver_evento", "ver_factura",
-            "ver_mi_perfil", "ver_notificacion", "ver_pago", "ver_permisos", "ver_plan_pago", "ver_producto", "cerrar_periodo", "descargar_paquete_contable", "gestionar_centros_costo", "ver_costos_margen", "ver_presupuesto", "gestionar_presupuesto", "ver_vinculos_personal",
+            "ver_mi_perfil", "ver_notificacion", "ver_pago", "ver_permisos", "ver_plan_pago", "ver_producto", "cerrar_periodo", "descargar_paquete_contable", "gestionar_centros_costo", "ver_costos_margen", "ver_presupuesto", "gestionar_presupuesto", "ver_vinculos_personal", "liquidar_horas_personal",
             "ver_venta", "ver_caja", "cerrar_caja", "conciliar_pagos");
 
     /**

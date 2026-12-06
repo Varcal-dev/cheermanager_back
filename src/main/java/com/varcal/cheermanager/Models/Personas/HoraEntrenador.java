@@ -44,4 +44,15 @@ public class HoraEntrenador {
 
     @Column(name = "registrado_por", nullable = false)
     private Integer registradoPor;
+
+    /** Gasto (obligacion) que pago esta hora; null = sin pagar (F3 3.2). */
+    @Column(name = "obligacion_id")
+    private Integer obligacionId;
+
+    /** Valor por hora y vinculo con que se liquido (foto fija). */
+    @Column(name = "valor_hora", precision = 15, scale = 2)
+    private BigDecimal valorHora;
+
+    @Column(name = "vinculo_id")
+    private Integer vinculoId;
 }

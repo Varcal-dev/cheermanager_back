@@ -189,6 +189,18 @@ class HorasEntrenadorServiceTest {
     }
 
     @Test
+    void noElimina_horasYaLiquidadasEnUnGasto() {
+        HoraEntrenador h = new HoraEntrenador();
+        h.setId(77); h.setEntrenadorId(1); h.setFecha(hoy.minusDays(1)); h.setHoras(new BigDecimal("2.00")); h.setObligacionId(500);
+        horas.add(h);
+        assertThrows(IllegalStateException.class, () -> service.eliminar(77));
+        assertEquals(1, horas.size());
+        h.setObligacionId(null); // el gasto se anulo y libero la hora
+        service.eliminar(77);
+        assertTrue(horas.isEmpty());
+    }
+
+    @Test
     void eliminaRegistros() {
         reiniciar();
         entrenador(1, "Activo");
