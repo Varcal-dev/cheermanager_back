@@ -44,4 +44,10 @@ public interface DeportistaPerteneceGrupoRepository extends JpaRepository<Deport
             + "AND m.fechaInicio <= :fecha AND (m.fechaFin IS NULL OR m.fechaFin > :fecha) ORDER BY m.grupo.id")
     List<DeportistaPerteneceGrupo> vigentesEn(@org.springframework.data.repository.query.Param("deportistaId") Integer deportistaId,
             @org.springframework.data.repository.query.Param("fecha") java.time.LocalDate fecha);
+
+    /** Membresias que estuvieron vigentes en algun momento del rango (con grupo y deportista cargados). */
+    @Query("SELECT m FROM DeportistaPerteneceGrupo m JOIN FETCH m.grupo JOIN FETCH m.deportista "
+            + "WHERE m.fechaInicio <= :hasta AND (m.fechaFin IS NULL OR m.fechaFin > :desde)")
+    List<DeportistaPerteneceGrupo> solapadasConRango(@org.springframework.data.repository.query.Param("desde") java.time.LocalDate desde,
+            @org.springframework.data.repository.query.Param("hasta") java.time.LocalDate hasta);
 }

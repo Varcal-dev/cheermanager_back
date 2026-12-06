@@ -119,7 +119,7 @@ public final class RolesPlantilla {
             "ver_auditoria_descuentos_convenios", "ver_auditoria_financiera", "ver_convenio", "ver_dash_eventos",
             "ver_dash_finanzas", "ver_dash_tienda", "ver_tesoreria", "gestionar_cuentas", "registrar_egreso", "anular_movimiento",
             "ver_terceros", "gestionar_terceros", "gestionar_categorias", "ver_soportes", "subir_soportes", "retirar_soportes", "ver_gastos", "registrar_gasto", "pagar_gasto", "anular_gasto", "ver_dashboard", "ver_descuento", "ver_evento", "ver_factura",
-            "ver_mi_perfil", "ver_notificacion", "ver_pago", "ver_permisos", "ver_plan_pago", "ver_producto", "cerrar_periodo", "descargar_paquete_contable", "gestionar_centros_costo",
+            "ver_mi_perfil", "ver_notificacion", "ver_pago", "ver_permisos", "ver_plan_pago", "ver_producto", "cerrar_periodo", "descargar_paquete_contable", "gestionar_centros_costo", "ver_costos_margen",
             "ver_venta", "ver_caja", "cerrar_caja", "conciliar_pagos");
 
     /**
@@ -134,7 +134,7 @@ public final class RolesPlantilla {
     /** Contador (F1 1.7): solo consulta del modulo financiero y codigo contable; no registra ni paga nada. */
     public static final Set<String> CONTADOR_PERMISOS = Set.of(
             "ver_tesoreria", "ver_gastos", "ver_terceros", "ver_soportes", "ver_caja", "ver_factura", "ver_pago",
-            "generar_reporte_financiero", "editar_codigo_contable", "descargar_paquete_contable", "ver_dashboard", "ver_dash_inicio", "ver_mi_perfil",
+            "generar_reporte_financiero", "editar_codigo_contable", "descargar_paquete_contable", "ver_costos_margen", "ver_dashboard", "ver_dash_inicio", "ver_mi_perfil",
             "ver_permisos");
 
     /** Rol adicional de plantilla: nombre, descripcion y permisos. */

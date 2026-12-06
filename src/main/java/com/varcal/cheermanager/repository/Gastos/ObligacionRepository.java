@@ -63,4 +63,8 @@ public interface ObligacionRepository extends JpaRepository<Obligacion, Integer>
     /** Gastos del mes por fecha de emision, incluidos los anulados (el paquete los marca). */
     @Query("select o from Obligacion o where o.fechaEmision between :desde and :hasta order by o.fechaEmision asc, o.id asc")
     List<Obligacion> delMes(@Param("desde") java.time.LocalDate desde, @Param("hasta") java.time.LocalDate hasta);
+
+    @org.springframework.data.jpa.repository.Query("SELECT COALESCE(SUM(o.total), 0) FROM Obligacion o WHERE o.anulada = false AND o.fechaEmision BETWEEN :desde AND :hasta")
+    java.math.BigDecimal totalEmitido(@org.springframework.data.repository.query.Param("desde") java.time.LocalDate desde,
+            @org.springframework.data.repository.query.Param("hasta") java.time.LocalDate hasta);
 }
