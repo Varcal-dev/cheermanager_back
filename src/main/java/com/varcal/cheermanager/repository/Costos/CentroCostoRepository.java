@@ -12,5 +12,11 @@ public interface CentroCostoRepository extends JpaRepository<CentroCosto, Intege
 
     Optional<CentroCosto> findByNombreIgnoreCase(String nombre);
 
+    Optional<CentroCosto> findFirstByTipoAndGrupoId(String tipo, Integer grupoId);
+
+    Optional<CentroCosto> findFirstByTipoAndEventoId(String tipo, Integer eventoId);
+
+    Optional<CentroCosto> findFirstByTipo(String tipo);
+
     boolean existsByTipo(String tipo);
 }

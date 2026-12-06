@@ -239,7 +239,13 @@ public class CentroCostoService {
     /** Si el total del gasto cambia (el que aprueba ajusta el valor), el reparto se recalcula con los mismos porcentajes. */
     @Transactional
     public void reescalar(Integer obligacionId, BigDecimal total) {
-        List<DistribucionCosto> ds = distribuciones.findByEntidadTipoAndEntidadIdOrderByIdAsc(DistribucionCosto.OBLIGACION, obligacionId);
+        reescalar(DistribucionCosto.OBLIGACION, obligacionId, total);
+    }
+
+    /** Igual para cualquier entidad (p. ej. una factura cuyo total cambia por un cambio de plan). */
+    @Transactional
+    public void reescalar(String entidadTipo, Integer entidadId, BigDecimal total) {
+        List<DistribucionCosto> ds = distribuciones.findByEntidadTipoAndEntidadIdOrderByIdAsc(entidadTipo, entidadId);
         if (ds.isEmpty()) return;
         asignarValores(ds, total);
         ds.forEach(distribuciones::save);
@@ -255,5 +261,70 @@ public class CentroCostoService {
         for (DistribucionCosto p : plantilla) copia.add(linea(DistribucionCosto.OBLIGACION, obligacionId, p.getCentroId(), p.getPorcentaje(), null));
         asignarValores(copia, total);
         copia.forEach(distribuciones::save);
+    }
+
+    // ---------------- Asignacion automatica (F2 2.2) ----------------
+
+    /** Centro de administracion del club (se crea si falta). */
+    @Transactional
+    public CentroCosto centroAdministracion() {
+        asegurarAdministracion();
+        return centros.findFirstByTipo(CentroCosto.ADMINISTRACION).orElseThrow();
+    }
+
+    /** Centro del grupo; si todavia no tiene, se crea con el nombre del grupo. */
+    @Transactional
+    public CentroCosto centroDeGrupo(Integer grupoId, String nombreGrupo) {
+        return centros.findFirstByTipoAndGrupoId(CentroCosto.GRUPO, grupoId)
+                .orElseGet(() -> crearVinculado(nombreGrupo, CentroCosto.GRUPO, grupoId, null));
+    }
+
+    /** Centro del evento; si todavia no tiene, se crea con el nombre del evento. */
+    @Transactional
+    public CentroCosto centroDeEvento(Integer eventoId, String nombreEvento) {
+        return centros.findFirstByTipoAndEventoId(CentroCosto.EVENTO, eventoId)
+                .orElseGet(() -> crearVinculado(nombreEvento, CentroCosto.EVENTO, null, eventoId));
+    }
+
+    private CentroCosto crearVinculado(String nombre, String tipo, Integer grupoId, Integer eventoId) {
+        String base = nombre == null || nombre.isBlank() ? tipo : nombre.trim();
+        if (base.length() > 70) base = base.substring(0, 70);
+        String candidato = base;
+        if (centros.findByNombreIgnoreCase(candidato).isPresent()) {
+            candidato = base + " (" + (grupoId != null ? "grupo " + grupoId : "evento " + eventoId) + ")";
+        }
+        CentroCosto c = new CentroCosto();
+        c.setNombre(candidato);
+        c.setTipo(tipo);
+        c.setGrupoId(grupoId);
+        c.setEventoId(eventoId);
+        c.setActivo(Boolean.TRUE);
+        c.setCreadoEn(LocalDateTime.now());
+        return centros.saveAndFlush(c);
+    }
+
+    /**
+     * Reparto en partes iguales entre los centros dados (foto fija de una factura). No exige que el centro siga activo:
+     * es la foto de lo que era cierto el dia de la emision. Los porcentajes suman exactamente 100 y los valores el total.
+     */
+    @Transactional
+    public Reparto repartirEnPartesIguales(String entidadTipo, Integer entidadId, BigDecimal total, List<Integer> centroIds) {
+        List<DistribucionCosto> previas = distribuciones.findByEntidadTipoAndEntidadIdOrderByIdAsc(entidadTipo, entidadId);
+        if (!previas.isEmpty()) {
+            distribuciones.deleteAll(previas);
+            distribuciones.flush();
+        }
+        List<Integer> unicos = centroIds == null ? List.of() : centroIds.stream().distinct().toList();
+        if (unicos.isEmpty() || total == null || total.signum() <= 0) return obtener(entidadTipo, entidadId, total);
+        BigDecimal parte = CIEN.divide(BigDecimal.valueOf(unicos.size()), 4, RoundingMode.DOWN);
+        BigDecimal resto = CIEN.subtract(parte.multiply(BigDecimal.valueOf(unicos.size())));
+        List<DistribucionCosto> nuevas = new ArrayList<>();
+        for (int i = 0; i < unicos.size(); i++) {
+            nuevas.add(linea(entidadTipo, entidadId, unicos.get(i), i == 0 ? parte.add(resto) : parte, null));
+        }
+        asignarValores(nuevas, total);
+        nuevas.forEach(distribuciones::save);
+        distribuciones.flush();
+        return obtener(entidadTipo, entidadId, total);
     }
 }

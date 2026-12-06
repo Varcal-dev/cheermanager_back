@@ -118,6 +118,15 @@ public class GrupoEntrenamientoService {
     }
 
     public String agregarDeportistaAGrupo(Integer deportistaId, Integer grupoId, String observaciones) {
+        return agregarDeportistaAGrupo(deportistaId, grupoId, observaciones, null);
+    }
+
+    /** fechaInicio: desde cuando esta en el grupo (hoy si no se indica; no puede ser futura). Fija el centro de costo de sus facturas de esa epoca. */
+    public String agregarDeportistaAGrupo(Integer deportistaId, Integer grupoId, String observaciones, java.time.LocalDate fechaInicio) {
+        java.time.LocalDate hoy = com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy();
+        if (fechaInicio != null && fechaInicio.isAfter(hoy)) {
+            throw new RuntimeException("La fecha de inicio en el grupo no puede ser futura");
+        }
         if (deportistaPerteneceGrupoRepository.existsByDeportistaIdAndGrupoIdAndFechaFinIsNull(deportistaId, grupoId)) {
             throw new RuntimeException("El deportista ya pertenece a este grupo");
         }
@@ -136,6 +145,7 @@ public class GrupoEntrenamientoService {
         DeportistaPerteneceGrupo membresia = new DeportistaPerteneceGrupo();
         membresia.setGrupo(grupo);
         membresia.setDeportista(deportista);
+        membresia.setFechaInicio(fechaInicio != null ? fechaInicio : hoy);
         // fechaFin queda null → membresía activa
         deportistaPerteneceGrupoRepository.save(membresia);
 
@@ -398,6 +408,24 @@ public class GrupoEntrenamientoService {
             return "Nacido en " + añoNacimiento + ": fuera del rango de esta categoría (hasta " + añoMax + ")";
         }
         return null;
+    }
+
+    /**
+     * Corrige desde cuando esta un deportista en el grupo (membresia vigente). Solo afecta a las facturas que se emitan
+     * desde ahora: las ya emitidas conservan su centro de costo (foto fija).
+     */
+    @Transactional
+    public String corregirFechaInicio(Integer grupoId, Integer deportistaId, java.time.LocalDate fechaInicio) {
+        if (fechaInicio == null) throw new RuntimeException("Indica la fecha de inicio");
+        if (fechaInicio.isAfter(com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy())) {
+            throw new RuntimeException("La fecha de inicio en el grupo no puede ser futura");
+        }
+        DeportistaPerteneceGrupo membresia = deportistaPerteneceGrupoRepository
+                .findByGrupoIdAndDeportistaIdAndFechaFinIsNull(grupoId, deportistaId)
+                .orElseThrow(() -> new RuntimeException("El deportista no pertenece actualmente a este grupo"));
+        membresia.setFechaInicio(fechaInicio);
+        deportistaPerteneceGrupoRepository.save(membresia);
+        return "Fecha de inicio actualizada";
     }
 
     // ===== Quitar deportista de un grupo =====

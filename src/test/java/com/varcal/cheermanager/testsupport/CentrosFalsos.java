@@ -20,6 +20,7 @@ public final class CentrosFalsos {
     public final List<CentroCosto> centros = new ArrayList<>();
     public final List<DistribucionCosto> distribuciones = new ArrayList<>();
     public final CentroCostoService servicio;
+    public final EventoRepository eventoRepo;
     private int seq = 1;
 
     public CentrosFalsos() {
@@ -30,6 +31,9 @@ public final class CentrosFalsos {
                 .on("findAll", a -> List.copyOf(centros))
                 .on("findAllByOrderByNombreAsc", a -> centros.stream().sorted(Comparator.comparing(CentroCosto::getNombre)).toList())
                 .on("findByNombreIgnoreCase", a -> centros.stream().filter(c -> c.getNombre().equalsIgnoreCase((String) a[0])).findFirst())
+                .on("findFirstByTipoAndGrupoId", a -> centros.stream().filter(c -> c.getTipo().equals(a[0]) && a[1].equals(c.getGrupoId())).findFirst())
+                .on("findFirstByTipoAndEventoId", a -> centros.stream().filter(c -> c.getTipo().equals(a[0]) && a[1].equals(c.getEventoId())).findFirst())
+                .on("findFirstByTipo", a -> centros.stream().filter(c -> c.getTipo().equals(a[0])).findFirst())
                 .on("existsByTipo", a -> centros.stream().anyMatch(c -> c.getTipo().equals(a[0]))));
         var distRepo = Fakes.proxy(DistribucionCostoRepository.class, new Repo()
                 .on("save", a -> {
@@ -50,7 +54,7 @@ public final class CentrosFalsos {
                     g.setNombre("Grupo " + a[0]);
                     return java.util.Optional.of(g);
                 }));
-        var eventoRepo = Fakes.proxy(EventoRepository.class, new Repo()
+        eventoRepo = Fakes.proxy(EventoRepository.class, new Repo()
                 .on("existsById", a -> a[0].equals(1))
                 .on("findById", a -> {
                     if (!a[0].equals(1)) return java.util.Optional.empty();

@@ -36,5 +36,9 @@ public class DeportistaPerteneceGrupo {
     @JoinColumn(name = "deportista_id")
     private Deportista deportista;
 
-    private LocalDate fechaFin; 
+    /** Desde cuando esta en el grupo (F2 2.2): fija a que centro de costo van sus facturas de esa epoca. */
+    @jakarta.persistence.Column(name = "fecha_inicio", nullable = false)
+    private LocalDate fechaInicio;
+
+    private LocalDate fechaFin;
 }
