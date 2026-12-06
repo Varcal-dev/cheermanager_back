@@ -38,4 +38,10 @@ public interface DeportistaPerteneceGrupoRepository extends JpaRepository<Deport
     List<DeportistaPerteneceGrupo> vigentesConGrupo(@org.springframework.data.repository.query.Param("deportistaId") Integer deportistaId);
 
     boolean existsByDeportistaIdAndGrupoIdAndFechaFinIsNull(Integer deportistaId, Integer grupoId);
+
+    /** Membresias que un deportista tenia en una fecha: ya habia empezado y no habia salido (el dia de salida ya no cuenta). */
+    @Query("SELECT m FROM DeportistaPerteneceGrupo m JOIN FETCH m.grupo WHERE m.deportista.id = :deportistaId "
+            + "AND m.fechaInicio <= :fecha AND (m.fechaFin IS NULL OR m.fechaFin > :fecha) ORDER BY m.grupo.id")
+    List<DeportistaPerteneceGrupo> vigentesEn(@org.springframework.data.repository.query.Param("deportistaId") Integer deportistaId,
+            @org.springframework.data.repository.query.Param("fecha") java.time.LocalDate fecha);
 }

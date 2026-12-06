@@ -19,6 +19,8 @@ import lombok.NoArgsConstructor;
 public class DistribucionCosto {
     public static final String OBLIGACION = "OBLIGACION";
     public static final String RECURRENTE = "RECURRENTE";
+    /** Reparto (foto fija) de una factura emitida entre centros de costo. */
+    public static final String FACTURA = "FACTURA";
 
     @org.hibernate.annotations.TenantId
     @Column(name = "club_id", nullable = false, updatable = false)

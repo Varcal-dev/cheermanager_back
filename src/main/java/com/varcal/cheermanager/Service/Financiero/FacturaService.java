@@ -53,6 +53,19 @@ public class FacturaService {
         this.eventoRepository = eventoRepository;
     }
 
+    /** F2 2.2: centro de costo de cada factura al emitirla (opcional: sin el, la factura queda sin asignar). */
+    private com.varcal.cheermanager.Service.Costos.CostoFacturaService costoFactura;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCostoFactura(com.varcal.cheermanager.Service.Costos.CostoFacturaService costoFactura) {
+        this.costoFactura = costoFactura;
+    }
+
+    /** Asigna el centro de costo de una factura recien guardada (no puede impedir facturar). */
+    public void asignarCentroCosto(Factura f) {
+        if (costoFactura != null) costoFactura.asignarAlEmitir(f);
+    }
+
     /** Fecha limite de pago para una factura emitida en la fecha dada. */
     public static LocalDate calcularVencimiento(LocalDate fechaEmision) {
         return fechaEmision.plusDays(DIAS_PARA_PAGAR);
@@ -97,7 +110,9 @@ public class FacturaService {
         factura.setEventoId(dto.getEventoId());
         factura.setDescripcion(dto.getDescripcion().trim());
         factura.setTotal(dto.getTotal().setScale(2, java.math.RoundingMode.HALF_UP));
-        return toResponseDTO(facturaRepository.save(factura));
+        Factura guardada = facturaRepository.save(factura);
+        asignarCentroCosto(guardada);
+        return toResponseDTO(guardada);
     }
 
     // ---------- Anulacion (las facturas NO se borran) ----------
