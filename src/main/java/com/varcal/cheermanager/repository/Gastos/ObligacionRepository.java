@@ -67,4 +67,10 @@ public interface ObligacionRepository extends JpaRepository<Obligacion, Integer>
     @org.springframework.data.jpa.repository.Query("SELECT COALESCE(SUM(o.total), 0) FROM Obligacion o WHERE o.anulada = false AND o.fechaEmision BETWEEN :desde AND :hasta")
     java.math.BigDecimal totalEmitido(@org.springframework.data.repository.query.Param("desde") java.time.LocalDate desde,
             @org.springframework.data.repository.query.Param("hasta") java.time.LocalDate hasta);
+
+    /** [categoriaId (puede ser null), suma del total] de los gastos NO anulados emitidos en el rango. */
+    @org.springframework.data.jpa.repository.Query("SELECT o.categoriaId, SUM(o.total) FROM Obligacion o WHERE o.anulada = false "
+            + "AND o.fechaEmision BETWEEN :desde AND :hasta GROUP BY o.categoriaId")
+    java.util.List<Object[]> realPorCategoria(@org.springframework.data.repository.query.Param("desde") java.time.LocalDate desde,
+            @org.springframework.data.repository.query.Param("hasta") java.time.LocalDate hasta);
 }
