@@ -41,7 +41,8 @@ class RolesPlantillaTest {
                 + leer("db/migration/V58__permiso_descargar_paquete_contable.sql")
                 + leer("db/migration/V59__centros_costo_y_distribuciones.sql")
                 + leer("db/migration/V61__permiso_ver_costos_margen.sql")
-                + leer("db/migration/V62__presupuesto_mensual_de_gastos.sql");
+                + leer("db/migration/V62__presupuesto_mensual_de_gastos.sql")
+                + leer("db/migration/V64__vinculos_personal.sql");
         // Sin comentarios SQL: V2 tiene un ";" dentro de un comentario que cortaba el bloque INSERT.
         sql = sql.replaceAll("(?m)--[^\\n]*", "");
         Set<String> nombres = new HashSet<>();
