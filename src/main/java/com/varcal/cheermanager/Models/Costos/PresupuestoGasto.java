@@ -2,6 +2,9 @@ package com.varcal.cheermanager.Models.Costos;
 
 import java.math.BigDecimal;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -10,6 +13,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /** Presupuesto de un mes (AAAA-MM) para una categoria de gasto y, opcionalmente, un centro de costo (F2 2.4). */
 @Data
@@ -29,6 +34,7 @@ public class PresupuestoGasto {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "periodo", nullable = false, length = 7)
     private String periodo;
 

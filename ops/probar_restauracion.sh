@@ -34,7 +34,17 @@ fallo() {
 CNF="$(mktemp)"; trap 'rm -f "$CNF"' EXIT
 printf '[client]\nuser=%s\npassword=%s\nhost=%s\nport=%s\n' "$DB_USER" "$DB_PASSWORD" "$DB_HOST" "$DB_PORT" > "$CNF"
 sql() { mysql --defaults-extra-file="$CNF" -N -B "$@"; }
-limpiar() { [ "${KEEP:-0}" = "1" ] || sql -e "DROP DATABASE IF EXISTS \`$RESTORE_DB\`" >/dev/null 2>&1 || true; }
+# Borra la base de prueba y COMPRUEBA que ya no existe: es una copia completa de los datos (incluidos los de menores). Si no
+# se pudo borrar (permisos, conexion), antes quedaba ahi sin que nadie lo supiera; ahora se avisa para borrarla a mano.
+limpiar() {
+  [ "${KEEP:-0}" = "1" ] && return 0
+  sql -e "DROP DATABASE IF EXISTS \`$RESTORE_DB\`" >/dev/null 2>&1 || true
+  local quedan
+  quedan="$(sql -e "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='$RESTORE_DB'" 2>/dev/null || echo 1)"
+  if [ "$quedan" != "0" ]; then
+    "$AQUI/alertar.sh" "La prueba de restauracion NO pudo borrar la base de prueba '$RESTORE_DB': contiene una copia de los datos del club. Borrala a mano (DROP DATABASE)." || true
+  fi
+}
 
 if [ -f "$FILE.sha256" ]; then
   ( cd "$(dirname "$FILE")" && sha256sum -c "$(basename "$FILE").sha256" >/dev/null 2>&1 ) || fallo "el respaldo no coincide con su suma de verificacion ($FILE)"

@@ -75,9 +75,20 @@ fi
 mv "$TMP" "$OUT"
 # La suma lleva solo el nombre del archivo (no la ruta del servidor) para poder verificarla en cualquier maquina.
 ( cd "$BACKUP_DIR" && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256" )
+# Copia FUERA del servidor. Se comprueba cada rclone con `if`: encadenados con `&&` bajo `set -e`, el fallo del primero
+# NO detenia el script (bash ignora -e en las ordenes de una lista && salvo la ultima), asi que un remoto caido o un token
+# vencido dejaba el respaldo en "OK" sin avisar. Si falla: se avisa, se conserva el respaldo local, se hace la rotacion
+# y el script termina con error. El sello solo se actualiza cuando la copia llego, y el vigilante lo exige.
+COPIA_EXTERNA_FALLO=0
 if [ -n "${RCLONE_REMOTE:-}" ]; then
-  rclone copy "$OUT" "$RCLONE_REMOTE" && rclone copy "$OUT.sha256" "$RCLONE_REMOTE"
+  if rclone copy "$OUT" "$RCLONE_REMOTE" && rclone copy "$OUT.sha256" "$RCLONE_REMOTE"; then
+    printf '%s OK %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$(basename "$OUT")" > "$BACKUP_DIR/ultima_copia_externa_base.txt"
+  else
+    COPIA_EXTERNA_FALLO=1
+    avisar "El respaldo de la base ${DB_NAME} SE HIZO pero FALLO la copia FUERA del servidor (rclone hacia $RCLONE_REMOTE): $(basename "$OUT"). Revisa rclone y sus credenciales."
+  fi
 fi
 # Rotacion: cubre .sql.gz, .sql.gz.age, sus .sha256 y restos .parcial de intentos fallidos.
 find "$BACKUP_DIR" -name "${DB_NAME}_*.sql.gz*" -mtime +"$KEEP_DAYS" -delete
 if [ "$CIFRAR" = 1 ]; then echo "OK (cifrado): $OUT"; else echo "OK: $OUT"; fi
+if [ "$COPIA_EXTERNA_FALLO" = 1 ]; then echo "ERROR: el respaldo local existe pero NO se copio fuera del servidor" >&2; exit 1; fi

@@ -51,10 +51,10 @@ public class GastoRecurrente {
     @Column(name = "tipo_soporte", nullable = false, length = 25)
     private String tipoSoporte;
 
-    @Column(name = "cada_meses", nullable = false)
+    @Column(name = "cada_meses", nullable = false, columnDefinition = "TINYINT")
     private Integer cadaMeses = 1;
 
-    @Column(name = "dia_mes", nullable = false)
+    @Column(name = "dia_mes", nullable = false, columnDefinition = "TINYINT")
     private Integer diaMes = 1;
 
     @Column(name = "dias_para_pagar", nullable = false)

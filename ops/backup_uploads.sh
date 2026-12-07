@@ -83,9 +83,17 @@ if [ "$VALIDO" != 1 ]; then
 fi
 mv "$TMP" "$OUT"
 ( cd "$BACKUP_DIR" && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256" )
+# Copia FUERA del servidor: misma logica que backup.sh (cada rclone con `if`, sello solo si llego, aviso y error si falla).
+COPIA_EXTERNA_FALLO=0
 if [ -n "${RCLONE_REMOTE:-}" ]; then
-  rclone copy "$OUT" "$RCLONE_REMOTE" && rclone copy "$OUT.sha256" "$RCLONE_REMOTE"
+  if rclone copy "$OUT" "$RCLONE_REMOTE" && rclone copy "$OUT.sha256" "$RCLONE_REMOTE"; then
+    printf '%s OK %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$(basename "$OUT")" > "$BACKUP_DIR/ultima_copia_externa_fotos.txt"
+  else
+    COPIA_EXTERNA_FALLO=1
+    avisar "El respaldo de las fotos y documentos SE HIZO pero FALLO la copia FUERA del servidor (rclone hacia $RCLONE_REMOTE): $(basename "$OUT"). Revisa rclone y sus credenciales."
+  fi
 fi
 # Rotacion: cubre .tar.gz, .tar.gz.age, sus .sha256 y restos .parcial de intentos fallidos.
 find "$BACKUP_DIR" -name "uploads_*.tar.gz*" -mtime +"$KEEP_DAYS" -delete
 if [ "$CIFRAR" = 1 ]; then echo "OK (cifrado): $OUT"; else echo "OK: $OUT"; fi
+if [ "$COPIA_EXTERNA_FALLO" = 1 ]; then echo "ERROR: el respaldo local existe pero NO se copio fuera del servidor" >&2; exit 1; fi

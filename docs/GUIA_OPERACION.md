@@ -9,12 +9,16 @@ Qué corre solo, cómo te enteras de que algo falló y cómo recuperarte. Pensad
 | Respaldo de la base (con suma de verificación y copia externa opcional) | Diario 2:30 | `ops/backup.sh` | Alerta inmediata |
 | Respaldo de fotos y documentos (volumen `uploads`, cifrado) | Diario 2:45 | `ops/backup_uploads.sh` | Alerta inmediata |
 | Prueba de restauración en una base aparte | Día 1 de cada mes | `ops/probar_restauracion.sh` | Alerta inmediata |
-| Vigilante: API viva, respaldo reciente (base y, con `BACKUP_UPLOADS=1`, fotos), prueba reciente, disco | Cada 5 min | `ops/verificar_salud.sh` | Alerta (sin repetir antes de 60 min) y aviso al recuperarse |
+| Vigilante: API viva, respaldo reciente (base y, con `BACKUP_UPLOADS=1`, fotos), **copia fuera del servidor** (con `RCLONE_REMOTE`), prueba reciente, disco | Cada 5 min | `ops/verificar_salud.sh` | Alerta; un problema **nuevo** se avisa enseguida, el mismo se repite cada 60 min; aviso al recuperarse |
 | Limpieza de tokens revocados vencidos | Cada hora (dentro del API) | automático | Queda en el log |
 
 Los scripts de `ops/` se guardan en Git con permiso de ejecución (modo 100755) y el CI falla si alguno lo pierde: el cron los llama directo y, sin ese permiso, responde "Permission denied" y **no corre ningún respaldo**. Comprueba en el servidor con `ls -l /opt/cheermanager/back/ops/*.sh` (deben empezar por `-rwxr-xr-x`). Si no, `chmod +x ops/*.sh`. Si desarrollas en Windows y agregas un script nuevo, marca el permiso antes de subirlo: `git update-index --chmod=+x ops/nuevo.sh`. Si tras un `git pull` Git se queja de un cambio de modo local, `git checkout -- ops/` y vuelve a hacer el pull.
 
 El crontab de ejemplo está en `ops/crontab.ejemplo`. Las claves y variables `ALERTA_*` van en un archivo con permisos 600 (por ejemplo `/etc/cheermanager/ops.env`), nunca en el repositorio.
+
+**`ops.env` lo carga el shell** (`. archivo`), no es un `.env` común: todo valor con `$`, `&`, `;`, `#` o espacios debe ir entre **comillas simples** (`DB_PASSWORD='Ab$cd&ef'`). Sin ellas la clave llega vacía o corrupta y un `;` dentro de ella ejecutaría un comando. Una clave que contenga una comilla simple no se puede escribir así: elige otra.
+
+**Copia fuera del servidor.** Si `RCLONE_REMOTE` está definido, un `rclone` que falla ya no pasa inadvertido: el respaldo local se conserva, se avisa por el canal de alertas y el script termina con error. Cuando la copia llega, los respaldos escriben `ultima_copia_externa_base.txt` (y `_fotos.txt`) en `BACKUP_DIR`, y el vigilante avisa si ese sello falta o tiene más de `MAX_BACKUP_HORAS`. *Al activar esto por primera vez el sello aún no existe: el vigilante avisará una vez y se calla en cuanto termine el próximo respaldo nocturno.*
 
 ## 2. Alertas
 
@@ -36,6 +40,23 @@ Prueba: `set -a; . /etc/cheermanager/ops.env; set +a; ops/alertar.sh "prueba"`. 
 - **Pérdida máxima (RPO):** hasta 24 horas de datos (el respaldo es diario). Si necesitas menos, sube la frecuencia del respaldo (ej. cada 6 horas); la base es pequeña.
 - **Tiempo de recuperación (RTO):** con el servidor sano, unos 30 minutos. Con servidor perdido: lo que tardes en levantar uno nuevo con Docker (≈1 hora) más la restauración.
 - Los respaldos **solo en el mismo servidor no protegen** de perder el servidor. Configura `RCLONE_REMOTE` (rclone hacia Google Drive, S3, Backblaze…) para copiar cada respaldo fuera.
+
+### Usuario de MySQL para los respaldos
+
+`backup.sh` y `probar_restauracion.sh` se conectan con un usuario propio (`DB_USER`/`DB_PASSWORD` de `ops.env`), no con el de la aplicación ni con `root`. Los permisos que exige `mysqldump` con las opciones que usamos (`--single-transaction --routines --triggers --events`) son, según su manual:
+
+```sql
+CREATE USER 'backup'@'localhost' IDENTIFIED BY '<clave larga y distinta de la de la app>';
+-- Leer todo para el respaldo. PROCESS lo pide mysqldump 8.0.21+ para volcar los tablespaces
+-- (alternativa: quitar PROCESS y agregar --no-tablespaces a mysqldump).
+GRANT SELECT, SHOW VIEW, TRIGGER, EVENT, PROCESS ON *.* TO 'backup'@'localhost';
+-- Solo para la prueba mensual: crear y borrar la base temporal <DB_NAME>_restore_test.
+GRANT ALL PRIVILEGES ON `cheermanager\_restore\_test`.* TO 'backup'@'localhost';
+```
+
+Compruébalo con `SHOW GRANTS FOR 'backup'@'localhost';` y, sobre todo, **ejecutando `ops/backup.sh` y `ops/probar_restauracion.sh` una vez a mano**. Si la prueba falla con *Access denied; you need (at least one of) the SUPER or SET_USER_ID privilege(s)*, el volcado trae vistas o rutinas con `DEFINER` de otro usuario: concede `SET_USER_ID` al usuario `backup` solo en el servidor de pruebas o usa el mismo usuario que las creó. *Estos permisos están tomados del manual de MySQL; no los hemos podido probar contra tu servidor.*
+
+La prueba de restauración borra la base temporal al terminar y **comprueba que ya no exista**: contiene una copia completa de los datos (incluidos los de menores). Si no pudo borrarla, avisa para que la elimines a mano.
 
 ### Respaldo de fotos y documentos
 
@@ -102,7 +123,7 @@ Esto se ensaya con `ops/probar_restauracion.sh` cada mes. **No esperes a un desa
 
 ## 6. Integración continua (GitHub Actions)
 
-Cada `push` y cada pull request ejecutan: back → `mvn verify` y construcción de la imagen Docker; revisión de los scripts de `ops/`; front → `tsc --noEmit` y `next build`. Activa la protección de la rama principal para exigir que estén en verde antes de unir.
+Cada `push` y cada pull request ejecutan: back → `mvn verify` y construcción de la imagen Docker; revisión de los scripts de `ops/` (sintaxis, permiso de ejecución, shellcheck y `ops/probar_ops.sh`: pruebas de respaldos, vigilante y alertas con herramientas falsas que simulan un `rclone` caído, un webhook que rechaza el aviso, etc.; puedes correrlas tú con `ops/probar_ops.sh`); front → `tsc --noEmit` y `next build`. Activa la protección de la rama principal para exigir que estén en verde antes de unir.
 
 ## 7. Si hay un incidente de seguridad (plantilla)
 

@@ -70,3 +70,9 @@ jobs:
           if [ -n "$malos" ]; then echo "Faltan permisos de ejecucion (git update-index --chmod=+x):"; echo "$malos"; exit 1; fi
       - name: shellcheck
         run: shellcheck -S warning ops/*.sh
+      # Respaldos, vigilante, alertas y prueba de restauracion con mysqldump/rclone/mysql/curl FALSOS que simulan los fallos
+      # reales (rclone caido, webhook que responde 401, DROP que no borra...). Sin age no corren las pruebas de cifrado.
+      - name: Pruebas de los scripts de ops
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq age >/dev/null
+          EXIGIR_AGE=1 ops/probar_ops.sh
