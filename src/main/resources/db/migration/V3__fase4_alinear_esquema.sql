@@ -16,10 +16,37 @@ SET @s = IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema 
             'ALTER TABLE facturas ADD COLUMN periodo VARCHAR(7) NULL', 'DO 0');
 PREPARE st FROM @s; EXECUTE st; DEALLOCATE PREPARE st;
 
--- 2) inscripciones.plan_mensualidad_id (+ FK compuesta: mismo club) -------------------------------
+-- 2) inscripciones: asegurar club_id en bases antiguas y agregar el plan mensual ----------------
+-- Algunas bases baselined desde scripts anteriores no tienen inscripciones.club_id.
+-- Se deriva del deportista antes de crear la FK compuesta (club_id, plan_mensualidad_id).
+SET @s = IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE()
+              AND table_name = 'inscripciones' AND column_name = 'club_id') = 0,
+            'ALTER TABLE inscripciones ADD COLUMN club_id INT NULL',
+            'DO 0');
+PREPARE st FROM @s; EXECUTE st; DEALLOCATE PREPARE st;
+
+UPDATE inscripciones i
+JOIN deportistas d ON d.id = i.deportista_id
+SET i.club_id = d.club_id
+WHERE i.club_id IS NULL;
+
+-- No permitir una FK/tenant incompleta: si hay inscripciones huérfanas, corregirlas antes de continuar.
+SET @s = IF((SELECT COUNT(*) FROM inscripciones WHERE club_id IS NULL) = 0,
+            'ALTER TABLE inscripciones MODIFY club_id INT NOT NULL',
+            'DO 0');
+PREPARE st FROM @s; EXECUTE st; DEALLOCATE PREPARE st;
+
 SET @s = IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE()
               AND table_name = 'inscripciones' AND column_name = 'plan_mensualidad_id') = 0,
-            'ALTER TABLE inscripciones ADD COLUMN plan_mensualidad_id INT NULL, ADD CONSTRAINT fk_insc_plan_mensualidad_club FOREIGN KEY (club_id, plan_mensualidad_id) REFERENCES planes_pago (club_id, id)',
+            'ALTER TABLE inscripciones ADD COLUMN plan_mensualidad_id INT NULL',
+            'DO 0');
+PREPARE st FROM @s; EXECUTE st; DEALLOCATE PREPARE st;
+
+-- Crear la FK independientemente de la columna; esto permite reintentar tras un fallo parcial.
+SET @s = IF((SELECT COUNT(*) FROM information_schema.table_constraints
+              WHERE constraint_schema = DATABASE() AND table_name = 'inscripciones'
+              AND constraint_name = 'fk_insc_plan_mensualidad_club') = 0,
+            'ALTER TABLE inscripciones ADD CONSTRAINT fk_insc_plan_mensualidad_club FOREIGN KEY (club_id, plan_mensualidad_id) REFERENCES planes_pago (club_id, id)',
             'DO 0');
 PREPARE st FROM @s; EXECUTE st; DEALLOCATE PREPARE st;
 
