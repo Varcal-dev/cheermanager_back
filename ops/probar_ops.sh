@@ -103,6 +103,11 @@ carpeta "$BK"; correr "${BASE[@]}" RCLONE_REMOTE=remoto:x RCLONE_FALLA_SHA=1 "$A
 prueba "rclone falla solo en el .sha256 (segunda orden): tambien es error" distinto "$CODIGO" 0
 prueba "rclone falla solo en el .sha256: no deja el sello" no_existe "$BK/ultima_copia_externa_base.txt"
 
+carpeta "$BK"; correr BACKUP_DIR="$BK" DB_NAME=app DB_USER=u DB_PASSWORD=p "$AQUI/backup.sh"
+prueba "sin clave age ni BACKUP_ALLOW_PLAINTEXT: el respaldo FALLA (cifrado obligatorio)" distinto "$CODIGO" 0
+prueba "sin clave age: dice que falta BACKUP_AGE_RECIPIENT" contiene "$SALIDA" "falta BACKUP_AGE_RECIPIENT"
+prueba "sin clave age: no deja ningun respaldo en claro" no_existe "$BK/app_*.sql.gz"
+
 # ---------------------------------------------------------------- 2) backup_uploads.sh
 echo "== backup_uploads.sh"
 UP="$RAIZ/up"; carpeta "$UP"; echo foto > "$UP/a.jpg"
@@ -113,6 +118,9 @@ prueba "fotos, rclone FALLA: conserva el respaldo local" hay_archivo "$BK/upload
 prueba "fotos, rclone FALLA: no deja sello" no_existe "$BK/ultima_copia_externa_fotos.txt"
 carpeta "$BK"; correr BACKUP_DIR="$BK" UPLOADS_DIR="$UP" BACKUP_ALLOW_PLAINTEXT=1 RCLONE_REMOTE=remoto:x "$AQUI/backup_uploads.sh"
 prueba "fotos, rclone OK: termina bien y deja el sello" igual "$CODIGO$(existe "$BK/ultima_copia_externa_fotos.txt" && echo si)" "0si"
+
+carpeta "$BK"; correr BACKUP_DIR="$BK" UPLOADS_DIR="$UP" "$AQUI/backup_uploads.sh"
+prueba "fotos sin clave age ni BACKUP_ALLOW_PLAINTEXT: FALLA (cifrado obligatorio)" distinto "$CODIGO" 0
 
 # ---------------------------------------------------------------- 3) cifrado (solo con age)
 echo "== cifrado con age"

@@ -8,8 +8,8 @@
 # CIFRADO (recomendado): con BACKUP_AGE_RECIPIENT (una o varias claves PUBLICAS de age, separadas por espacio) el
 #   respaldo sale cifrado como <base>_<fecha>.sql.gz.age y NUNCA existe en claro en disco. En el servidor solo vive la
 #   clave publica: la privada se guarda fuera (ver docs/GUIA_OPERACION.md, "Cifrado de los respaldos").
-#   Si hay RCLONE_REMOTE y no hay clave, el respaldo FALLA (no se sube una copia en claro a un tercero) salvo que se
-#   ponga BACKUP_ALLOW_PLAINTEXT=1 de forma explicita.
+#   OBLIGATORIO: sin clave el respaldo FALLA y avisa (contiene datos de menores y de salud), salvo que se ponga
+#   BACKUP_ALLOW_PLAINTEXT=1 de forma explicita (pruebas o emergencia; deja una ADVERTENCIA en el log).
 # Opcional: RCLONE_REMOTE=remoto:carpeta copia cada respaldo FUERA del servidor con rclone (recomendado).
 # Si algo falla se avisa con ops/alertar.sh (ver ALERTA_* en ese archivo).
 set -euo pipefail
@@ -36,10 +36,10 @@ if [ -n "${DESTINATARIOS//[[:space:]]/}" ]; then
     AGE_ARGS+=(-r "$R")
   done
   CIFRAR=1
-elif [ -n "${RCLONE_REMOTE:-}" ] && [ "${BACKUP_ALLOW_PLAINTEXT:-0}" != "1" ]; then
-  fallo "hay RCLONE_REMOTE pero no BACKUP_AGE_RECIPIENT: no se sube un respaldo SIN CIFRAR a un tercero. Configura la clave publica (docs/GUIA_OPERACION.md) o, bajo tu responsabilidad, BACKUP_ALLOW_PLAINTEXT=1"
+elif [ "${BACKUP_ALLOW_PLAINTEXT:-0}" != "1" ]; then
+  fallo "falta BACKUP_AGE_RECIPIENT: el respaldo contiene datos de menores y de salud y no se guarda SIN CIFRAR. Configura la clave publica (docs/GUIA_OPERACION.md, 'Cifrado de los respaldos') o, bajo tu responsabilidad, BACKUP_ALLOW_PLAINTEXT=1"
 else
-  echo "ADVERTENCIA: respaldo SIN CIFRAR (BACKUP_AGE_RECIPIENT vacio). Ver docs/GUIA_OPERACION.md, 'Cifrado de los respaldos'." >&2
+  echo "ADVERTENCIA: respaldo SIN CIFRAR (BACKUP_ALLOW_PLAINTEXT=1). Ver docs/GUIA_OPERACION.md, 'Cifrado de los respaldos'." >&2
 fi
 
 mkdir -p "$BACKUP_DIR"; umask 077
