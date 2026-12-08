@@ -810,6 +810,40 @@ class MySqlRealIT {
     }
 
     @Test
+    void eliminarUnaInscripcionEsperaElBloqueoDeSuFactura() throws Exception {
+        final Integer inscripcionId = crearInscripcionConMensualidadClub2();
+        final Integer personaId = jdbc.queryForObject(
+                "SELECT d.persona_id FROM inscripciones i JOIN deportistas d ON d.id = i.deportista_id WHERE i.id = ?",
+                Integer.class, inscripcionId);
+        final Integer facturaId = insertar("INSERT INTO facturas (numero_factura, fecha_emision, persona_id, total, anulada, inscripcion_id, club_id) "
+                + "VALUES (?, '2026-12-01', ?, 80000.00, 0, ?, 2)", "ITE-" + System.nanoTime(), personaId, inscripcionId);
+
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try (Connection bloqueo = dataSource.getConnection()) {
+            bloqueo.setAutoCommit(false);
+            Future<Boolean> eliminar;
+            try (PreparedStatement ps = bloqueo.prepareStatement("SELECT id FROM facturas WHERE id = ? FOR UPDATE")) {
+                ps.setInt(1, facturaId);
+                ps.executeQuery();
+                eliminar = pool.submit((Callable<Boolean>) () -> {
+                    TenantContext.runAs(2, () -> inscripcionService.eliminarInscripcion(inscripcionId));
+                    return true;
+                });
+                Thread.sleep(1500);
+                assertFalse(eliminar.isDone(), "eliminar la inscripcion debia esperar el bloqueo de su factura");
+            } finally {
+                bloqueo.rollback();
+                bloqueo.setAutoCommit(true);
+            }
+            assertTrue(eliminar.get(60, TimeUnit.SECONDS));
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(1, jdbc.queryForObject("SELECT anulada FROM facturas WHERE id = ?", Integer.class, facturaId),
+                "sin pagos, la factura queda anulada");
+    }
+
+    @Test
     void dosGeneracionesSimultaneasDelMismoPeriodoDejanUnaSolaMensualidad() throws Exception {
         final Integer inscripcionId = crearInscripcionConMensualidadClub2();
         final String periodo = "2026-09";

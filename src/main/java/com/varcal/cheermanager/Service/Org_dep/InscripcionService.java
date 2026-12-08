@@ -496,7 +496,9 @@ public class InscripcionService {
     // @Transactional: recorre TODAS las facturas asociadas (inscripción +
     // mensualidades ya generadas) y las borra o desvincula, junto con la
     // inscripción, como una sola unidad.
-    @Transactional
+    // READ_COMMITTED + bloqueo de cada factura antes de mirar sus pagos (igual que PagoService): sin esto, un pago que
+    // llega justo despues de la comprobacion (p. ej. el webhook de Wompi) quedaria sobre una factura recien anulada.
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public void eliminarInscripcion(Integer id) {
         if (!inscripcionRepository.existsById(id)) {
             throw new RuntimeException("Inscripción no encontrada con ID: " + id);
@@ -504,7 +506,8 @@ public class InscripcionService {
 
         List<Factura> facturas = facturaRepository.findByInscripcionId(id);
         Integer usuarioId = FacturaService.usuarioActualId();
-        for (Factura factura : facturas) {
+        for (Factura sinBloquear : facturas) {
+            Factura factura = facturaRepository.findByIdForUpdate(sinBloquear.getId()).orElse(sinBloquear);
             boolean tienePagos = !pagoRepository.findByFacturaId(factura.getId()).isEmpty();
 
             if (!tienePagos && !Boolean.TRUE.equals(factura.getAnulada())) {
