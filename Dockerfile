@@ -1,5 +1,5 @@
 # ---- Etapa 1: compilar ----
-FROM eclipse-temurin:21-jdk AS build
+FROM eclipse-temurin:25-jdk AS build
 WORKDIR /app
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
@@ -10,7 +10,7 @@ COPY src src
 RUN ./mvnw -q -B -Dmaven.test.skip=true package && cp target/*.jar app.jar
 
 # ---- Etapa 2: ejecutar ----
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 RUN useradd --system --create-home --uid 10001 cheer
 # Fotos y documentos: carpeta propia de "cheer" y fuera de /app (que es de root). El compose monta aqui el volumen
 # `uploads`; un volumen nuevo hereda este dueno, asi que la API puede escribir y los archivos sobreviven a recrear el contenedor.
