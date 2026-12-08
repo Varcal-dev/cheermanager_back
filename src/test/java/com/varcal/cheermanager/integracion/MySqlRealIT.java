@@ -124,6 +124,10 @@ class MySqlRealIT {
     @Autowired PermisoRepository permisoRepository;
     @Autowired jakarta.persistence.EntityManagerFactory entityManagerFactory;
     @Autowired DeportistaRepository deportistaRepository;
+    @Autowired com.varcal.cheermanager.Service.Gastos.GastoService gastoService;
+    @Autowired com.varcal.cheermanager.Service.Gastos.TerceroService terceroService;
+    @Autowired com.varcal.cheermanager.Service.Gastos.CategoriaGastoService categoriaGastoService;
+    @Autowired com.varcal.cheermanager.Service.Tesoreria.TesoreriaService tesoreriaService;
     @Autowired com.varcal.cheermanager.repository.Personas.EstadoPersonaRepository estadoPersonaRepository;
     @Autowired InscripcionService inscripcionService;
     @Autowired FacturaRepository facturaRepository;
@@ -386,6 +390,82 @@ class MySqlRealIT {
         assertEquals(0, new BigDecimal("80000.00").compareTo(pagado), "solo cabe uno de los dos pagos: " + pagado);
         assertEquals(1, resultados.stream().filter(Boolean::booleanValue).count(),
                 "una confirmacion pasa y la otra se rechaza");
+    }
+
+
+    /** Bloquea la obligacion (como lo haria otro pago en curso), lanza las operaciones y devuelve cuales terminaron bien. */
+    private List<Boolean> ejecutarConLaObligacionBloqueada(Integer obligacionId, List<Runnable> operaciones) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(operaciones.size());
+        List<Future<Boolean>> resultados = new ArrayList<>();
+        try {
+            try (Connection bloqueo = dataSource.getConnection()) {
+                bloqueo.setAutoCommit(false);
+                try (PreparedStatement ps = bloqueo.prepareStatement("SELECT id FROM obligaciones WHERE id = ? FOR UPDATE")) {
+                    ps.setInt(1, obligacionId);
+                    ps.executeQuery();
+                    for (Runnable operacion : operaciones) {
+                        resultados.add(pool.submit((Callable<Boolean>) () -> {
+                            try {
+                                TenantContext.runAs(2, operacion);
+                                return true;
+                            } catch (RuntimeException e) {
+                                System.out.println("F1: operacion rechazada: " + e.getMessage());
+                                return false;
+                            }
+                        }));
+                        Thread.sleep(1000);
+                    }
+                    for (Future<Boolean> f : resultados) {
+                        assertFalse(f.isDone(), "la operacion debia estar esperando el bloqueo de la obligacion");
+                    }
+                } finally {
+                    bloqueo.rollback();
+                    bloqueo.setAutoCommit(true);
+                }
+            }
+            List<Boolean> salida = new ArrayList<>();
+            for (Future<Boolean> f : resultados) {
+                salida.add(f.get(60, TimeUnit.SECONDS));
+            }
+            return salida;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void dosPagosSimultaneosAUnGastoNoSuperanSuSaldo() throws Exception {
+        final String marcador = Long.toString(System.nanoTime(), 36);
+        final Integer[] ids = new Integer[3]; // tercero, cuenta, obligacion
+        final Integer categoriaId = TenantContext.runAs(2, () -> {
+            var t = terceroService.crear(new com.varcal.cheermanager.Service.Gastos.TerceroService.TerceroRequest(
+                    "PROVEEDOR", "NATURAL", "CC", "9" + Math.abs(marcador.hashCode()), null, "ItProv " + marcador, false,
+                    null, null, null, null, null));
+            ids[0] = t.getId();
+            ids[1] = tesoreriaService.crearCuenta(new com.varcal.cheermanager.Service.Tesoreria.TesoreriaService.CuentaRequest(
+                    "ItCaja " + marcador, "EFECTIVO", new BigDecimal("1000000"), null)).id();
+            var c = categoriaGastoService.crear(new com.varcal.cheermanager.Service.Gastos.CategoriaGastoService.CategoriaRequest(
+                    "ItCat " + marcador, null, null, null));
+            return c.getId();
+        });
+        final LocalDate hoy = LocalDate.now();
+        TenantContext.runAs(2, () -> { ids[2] = gastoService.crear(new com.varcal.cheermanager.Service.Gastos.GastoService.ObligacionRequest(
+                ids[0], categoriaId, "Gasto concurrencia " + marcador, hoy, hoy.plusDays(30), new BigDecimal("100000"),
+                BigDecimal.ZERO, BigDecimal.ZERO, "RECIBO", "R-" + marcador, null, null)).obligacion().id(); });
+
+        List<Boolean> resultados = ejecutarConLaObligacionBloqueada(ids[2], List.of(
+                () -> gastoService.pagar(new com.varcal.cheermanager.Service.Gastos.GastoService.PagoRequest(
+                        ids[0], ids[1], hoy, new BigDecimal("80000"), "P1-" + marcador,
+                        List.of(new com.varcal.cheermanager.Service.Gastos.GastoService.AplicacionRequest(ids[2], new BigDecimal("80000"))))),
+                () -> gastoService.pagar(new com.varcal.cheermanager.Service.Gastos.GastoService.PagoRequest(
+                        ids[0], ids[1], hoy, new BigDecimal("80000"), "P2-" + marcador,
+                        List.of(new com.varcal.cheermanager.Service.Gastos.GastoService.AplicacionRequest(ids[2], new BigDecimal("80000")))))));
+
+        BigDecimal aplicado = jdbc.queryForObject(
+                "SELECT COALESCE(SUM(monto),0) FROM pagos_aplicaciones WHERE obligacion_id = ? AND anulada = 0",
+                BigDecimal.class, ids[2]);
+        assertEquals(0, new BigDecimal("80000").compareTo(aplicado), "solo cabe uno de los dos pagos: " + aplicado);
+        assertEquals(1, resultados.stream().filter(Boolean::booleanValue).count(), "un pago pasa y el otro se rechaza");
     }
 
     @Test
