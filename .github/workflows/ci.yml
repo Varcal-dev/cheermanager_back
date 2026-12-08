@@ -27,6 +27,10 @@ jobs:
       - name: Dar permiso al wrapper de Maven
         run: chmod +x mvnw
       # Las pruebas con MySQL real (Testcontainers) usan el Docker del runner.
+      # El Docker del runner (Engine 29+) exige API >= 1.40 y el docker-java de Testcontainers 1.20 (el que trae Spring Boot 3.4.5)
+      # habla 1.32: sin esto Testcontainers no detecta Docker y MySqlRealIT se omite (23 pruebas) y este job falla.
+      - name: Fijar la version de API de Docker para Testcontainers
+        run: echo "api.version=1.44" > ~/.docker-java.properties
       - name: mvn verify
         run: ./mvnw -B -ntp verify
       # disabledWithoutDocker omite MySqlRealIT en silencio si no hay Docker: en el CI eso seria un falso verde.
