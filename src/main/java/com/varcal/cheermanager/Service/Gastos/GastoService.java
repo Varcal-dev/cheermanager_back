@@ -11,6 +11,7 @@ import java.util.TreeMap;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.varcal.cheermanager.DTO.Comunes.PaginaDTO;
@@ -36,6 +37,8 @@ import com.varcal.cheermanager.repository.Gastos.TerceroRepository;
  * Nada se borra: se anula con motivo y usuario.
  */
 @Service
+// READ_COMMITTED en las operaciones que bloquean una obligacion o un pago y luego leen saldos: MySQL (REPEATABLE READ) mostraria
+// la vista anterior al bloqueo y dos pagos simultaneos podrian sumar mas que el gasto. Igual que PagoService y VentaService.
 public class GastoService {
 
     public record PagarAhora(Integer cuentaId, LocalDate fecha, String referencia) {
@@ -111,7 +114,7 @@ public class GastoService {
 
     // ---------------- Obligaciones ----------------
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Resultado crear(ObligacionRequest req) {
         if (req == null) throw new IllegalArgumentException("Faltan los datos del gasto");
         Tercero tercero = terceroActivo(req.terceroId());
@@ -202,7 +205,7 @@ public class GastoService {
         return aDto(buscarObligacion(id), new Caches());
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ObligacionDTO anular(Integer id, String motivo) {
         String m = FacturaService.validarMotivo(motivo);
         Obligacion o = obligaciones.findByIdForUpdate(id == null ? -1 : id)
@@ -246,7 +249,7 @@ public class GastoService {
     public record Ajuste(BigDecimal subtotal, BigDecimal iva, BigDecimal retenciones) {
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ObligacionDTO aprobar(Integer id, Ajuste ajuste) {
         Obligacion o = obligaciones.findByIdForUpdate(id == null ? -1 : id)
                 .orElseThrow(() -> new IllegalArgumentException("Gasto no encontrado"));
@@ -265,7 +268,7 @@ public class GastoService {
     }
 
     /** Rechazar deja el gasto anulado con su motivo; el periodo no se vuelve a generar. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ObligacionDTO rechazar(Integer id, String motivo) {
         String m = FacturaService.validarMotivo(motivo);
         Obligacion o = obligaciones.findByIdForUpdate(id == null ? -1 : id)
@@ -289,7 +292,7 @@ public class GastoService {
     public record Pagado(PagoTercero pago, String aviso) {
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Resultado pagar(PagoRequest req) {
         Pagado r = pagarInterno(req);
         return new Resultado(null, aDto(r.pago(), new Caches()), r.aviso());
@@ -341,7 +344,7 @@ public class GastoService {
      * pago de este mes, aplicar es una operacion de hoy: no cambia el devengo ni el libro de ese mes. Si el contador
      * necesita congelar tambien los saldos, hay que decidirlo para pagar y aplicar a la vez.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Resultado aplicar(Integer pagoId, List<AplicacionRequest> aps) {
         PagoTercero p = pagos.findByIdForUpdate(pagoId == null ? -1 : pagoId)
                 .orElseThrow(() -> new IllegalArgumentException("Pago no encontrado"));
@@ -394,7 +397,7 @@ public class GastoService {
         return aplicadas;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public PagoDTO anularPago(Integer id, String motivo) {
         String m = FacturaService.validarMotivo(motivo);
         PagoTercero p = pagos.findByIdForUpdate(id == null ? -1 : id)
