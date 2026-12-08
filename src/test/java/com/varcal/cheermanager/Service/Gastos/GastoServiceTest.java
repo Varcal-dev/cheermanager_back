@@ -367,6 +367,16 @@ class GastoServiceTest {
     }
 
     @Test
+    void aplicarUnAnticipoDeHoyAUnGastoDeUnMesEntregadoEstaPermitido() {
+        // Decision documentada en GastoService.aplicar: aplicar es una operacion de hoy, como pagar un gasto viejo.
+        var anticipo = s.pagar(pago("80000", null, "0"));          // pago 2026-12-01
+        var o = crear("50000");                                    // emision 2026-11-20
+        tes.periodos.entregado("2026-11");
+        assertDoesNotThrow(() -> s.aplicar(anticipo.pago().id(), List.of(new AplicacionRequest(o.id(), new BigDecimal("50000")))));
+        assertEquals("PAGADA", s.obtener(o.id()).estado());
+    }
+
+    @Test
     void alReabrirElMesVuelveAFuncionar() {
         tes.periodos.entregado("2026-11");
         assertThrows(IllegalArgumentException.class, () -> crear("1000"));
