@@ -448,7 +448,8 @@ class MySqlRealIT {
                     "ItCat " + marcador, null, null, null));
             return c.getId();
         });
-        final LocalDate hoy = LocalDate.now();
+        // La app valida contra la fecha de Bogota; el runner del CI esta en UTC y de noche iria un dia adelantado.
+        final LocalDate hoy = LocalDate.now(java.time.ZoneId.of("America/Bogota"));
         TenantContext.runAs(2, () -> { ids[2] = gastoService.crear(new com.varcal.cheermanager.Service.Gastos.GastoService.ObligacionRequest(
                 ids[0], categoriaId, "Gasto concurrencia " + marcador, hoy, hoy.plusDays(30), new BigDecimal("100000"),
                 BigDecimal.ZERO, BigDecimal.ZERO, "RECIBO", "R-" + marcador, null, null)).obligacion().id(); });
