@@ -335,7 +335,12 @@ public class GastoService {
         return new Pagado(p, e.aviso());
     }
 
-    /** Aplica saldo a favor (anticipo o resto de un pago) a gastos del mismo tercero. */
+    /**
+     * Aplica saldo a favor (anticipo o resto de un pago) a gastos del mismo tercero.
+     * Decision (auditoria 2026-12-06, P2-B): NO exige mes abierto. Igual que pagar un gasto de un mes ya entregado con un
+     * pago de este mes, aplicar es una operacion de hoy: no cambia el devengo ni el libro de ese mes. Si el contador
+     * necesita congelar tambien los saldos, hay que decidirlo para pagar y aplicar a la vez.
+     */
     @Transactional
     public Resultado aplicar(Integer pagoId, List<AplicacionRequest> aps) {
         PagoTercero p = pagos.findByIdForUpdate(pagoId == null ? -1 : pagoId)

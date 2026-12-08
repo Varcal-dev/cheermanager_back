@@ -124,6 +124,7 @@ class MySqlRealIT {
     @Autowired PermisoRepository permisoRepository;
     @Autowired jakarta.persistence.EntityManagerFactory entityManagerFactory;
     @Autowired DeportistaRepository deportistaRepository;
+    @Autowired com.varcal.cheermanager.repository.Personas.EstadoPersonaRepository estadoPersonaRepository;
     @Autowired InscripcionService inscripcionService;
     @Autowired FacturaRepository facturaRepository;
     @Autowired PersonaRepository personaRepository;
@@ -874,6 +875,7 @@ class MySqlRealIT {
             p = personaRepository.save(p);
             Deportista d = new Deportista();
             d.setPersona(p);
+            d.setEstado(estadoPersonaRepository.findAll().get(0));
             return deportistaRepository.save(d).getId();
         });
 
@@ -925,6 +927,7 @@ class MySqlRealIT {
             p = personaRepository.save(p);
             Deportista d = new Deportista();
             d.setPersona(p);
+            d.setEstado(estadoPersonaRepository.findAll().get(0));
             d = deportistaRepository.save(d);
             ids[0] = p.getId();
             ids[1] = d.getId();

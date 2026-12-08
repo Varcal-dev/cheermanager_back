@@ -83,7 +83,7 @@ El respaldo contiene **todos los clubes**: datos de menores, salud, finanzas y h
 7. Cuando el primer respaldo cifrado esté bien, **borra los `.sql.gz` en claro** que queden en el servidor y en `RCLONE_REMOTE` (los anteriores al cambio).
 
 **Reglas que aplica el script:**
-- Con `RCLONE_REMOTE` configurado y sin `BACKUP_AGE_RECIPIENT`, el respaldo **falla y avisa**: no sube datos en claro a un tercero. Solo `BACKUP_ALLOW_PLAINTEXT=1` lo permite (no recomendado).
+- Sin `BACKUP_AGE_RECIPIENT` el respaldo **falla y avisa** (con o sin `RCLONE_REMOTE`): la base y las fotos contienen datos de menores y de salud y no se guardan en claro. Solo `BACKUP_ALLOW_PLAINTEXT=1` lo permite (pruebas o emergencia; deja una advertencia en el log). **Al actualizar:** define `BACKUP_AGE_RECIPIENT` en `/etc/cheermanager/ops.env` antes de la siguiente corrida del cron, o el respaldo de esa noche fallará.
 - Sin clave y sin `RCLONE_REMOTE` sigue funcionando como antes, con una advertencia en el log.
 - El archivo se publica solo si queda válido; un fallo a medias no deja un respaldo truncado.
 

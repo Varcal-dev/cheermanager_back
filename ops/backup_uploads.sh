@@ -8,7 +8,7 @@
 #     Compose lee el .env de COMPOSE_DIR para interpolar el archivo, asi que ese .env debe existir alli.
 #   - UPLOADS_DIR=/ruta : carpeta del propio servidor (API fuera de Docker o volumen montado en el host).
 # CIFRADO: con BACKUP_AGE_RECIPIENT (claves PUBLICAS de age) sale <uploads>_<fecha>.tar.gz.age y NUNCA existe en claro
-#   en disco. Con RCLONE_REMOTE y sin clave FALLA (no se sube una copia en claro a un tercero) salvo
+#   en disco. Sin clave FALLA (obligatorio) salvo
 #   BACKUP_ALLOW_PLAINTEXT=1. Mismas reglas que backup.sh; ver docs/GUIA_OPERACION.md.
 # Es un respaldo COMPLETO cada vez (no incremental). Una foto que cambia justo mientras se empaqueta no es un error.
 # Si algo falla se avisa con ops/alertar.sh.
@@ -34,10 +34,10 @@ if [ -n "${DESTINATARIOS//[[:space:]]/}" ]; then
     AGE_ARGS+=(-r "$R")
   done
   CIFRAR=1
-elif [ -n "${RCLONE_REMOTE:-}" ] && [ "${BACKUP_ALLOW_PLAINTEXT:-0}" != "1" ]; then
-  fallo "hay RCLONE_REMOTE pero no BACKUP_AGE_RECIPIENT: no se suben fotos de menores SIN CIFRAR a un tercero. Configura la clave publica (docs/GUIA_OPERACION.md) o, bajo tu responsabilidad, BACKUP_ALLOW_PLAINTEXT=1"
+elif [ "${BACKUP_ALLOW_PLAINTEXT:-0}" != "1" ]; then
+  fallo "falta BACKUP_AGE_RECIPIENT: las fotos de menores no se guardan SIN CIFRAR. Configura la clave publica (docs/GUIA_OPERACION.md) o, bajo tu responsabilidad, BACKUP_ALLOW_PLAINTEXT=1"
 else
-  echo "ADVERTENCIA: respaldo SIN CIFRAR (BACKUP_AGE_RECIPIENT vacio). Ver docs/GUIA_OPERACION.md, 'Cifrado de los respaldos'." >&2
+  echo "ADVERTENCIA: respaldo SIN CIFRAR (BACKUP_ALLOW_PLAINTEXT=1). Ver docs/GUIA_OPERACION.md, 'Cifrado de los respaldos'." >&2
 fi
 
 # --- Origen de los archivos ---
