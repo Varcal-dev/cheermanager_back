@@ -5,7 +5,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>3.4.5</version>
+		<version>3.5.16</version>
 		<relativePath/>
 	</parent>
 	<groupId>com.varcal</groupId>
@@ -19,7 +19,7 @@
 		     se usa maven.compiler.release, que fija el nivel de lenguaje/API. -->
 		<java.version>21</java.version>
 		<maven.compiler.release>${java.version}</maven.compiler.release>
-		<jjwt.version>0.11.5</jjwt.version>
+		<jjwt.version>0.13.0</jjwt.version>
 	</properties>
 
 	<dependencies>
