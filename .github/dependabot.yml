@@ -1,0 +1,36 @@
+# Revisa cada semana si hay versiones nuevas (con sus parches de seguridad) y abre un PR por grupo.
+# Los PR pasan por el mismo CI que el resto: nada se fusiona sin que las pruebas pasen.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Bogota
+    open-pull-requests-limit: 5
+    groups:
+      menores-y-parches:
+        update-types: [minor, patch]
+    ignore:
+      # Spring Boot se sube a mano (cambios de version mayor rompen configuracion y pruebas).
+      - dependency-name: "org.springframework.boot:*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Bogota
+    groups:
+      acciones:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Bogota
