@@ -24,10 +24,12 @@ import com.varcal.cheermanager.Models.Horario_Asistencia.HorarioEntrenamiento;
 import com.varcal.cheermanager.Models.Org_dep.DeportistaPerteneceGrupo;
 import com.varcal.cheermanager.Models.Org_dep.DiaSemana;
 import com.varcal.cheermanager.Models.Org_dep.GrupoEntrenador;
+import com.varcal.cheermanager.Models.Org_dep.CategoriaNivel;
 import com.varcal.cheermanager.Models.Org_dep.GrupoEntrenamiento;
 import com.varcal.cheermanager.Models.Org_dep.Inscripcion;
 import com.varcal.cheermanager.Models.Personas.Deportista;
 import com.varcal.cheermanager.Models.Personas.Entrenador;
+import com.varcal.cheermanager.Models.Personas.Persona;
 import com.varcal.cheermanager.Service.Clubes.SuscripcionService;
 import com.varcal.cheermanager.repository.Horario_Asistencia.HorarioEntrenamientoRepository;
 import com.varcal.cheermanager.repository.Org_dep.DeportistaPerteneceGrupoRepository;
@@ -131,6 +133,42 @@ class GrupoEntrenamientoServiceTest {
         assertNull(c.getValue().getFechaFin(), "fechaFin null = membresia activa");
         assertSame(grupoA, c.getValue().getGrupo());
         assertSame(ana, c.getValue().getDeportista());
+    }
+
+    @Test
+    void unGrupoLlenoSePuedeAgregarYSoloDevuelveUnAviso() {
+        CategoriaNivel cat = new CategoriaNivel();
+        cat.setCantidadMax(1);
+        grupoA.setCategoriaNivel(cat);
+        when(membresias.findByGrupoIdAndFechaFinIsNull(1)).thenReturn(List.of(new DeportistaPerteneceGrupo()));
+
+        String r = servicio.agregarDeportistaAGrupo(10, 1, null);
+
+        assertTrue(r.startsWith("Deportista agregado al grupo. Aviso:") && r.contains("Cupo lleno (1/1)"), r);
+        verify(membresias).save(any(DeportistaPerteneceGrupo.class));   // no se bloquea: decide el entrenador/director
+    }
+
+    @Test
+    void unDeportistaFueraDelRangoDeAnoSeAgregaConAviso() {
+        CategoriaNivel cat = new CategoriaNivel();
+        cat.setAñoNacimientoMin(2012);
+        grupoA.setCategoriaNivel(cat);
+        Persona p = new Persona();
+        p.setFechaNacimiento(LocalDate.of(2009, 5, 1));
+        ana.setPersona(p);
+
+        String r = servicio.agregarDeportistaAGrupo(10, 1, null);
+
+        assertTrue(r.contains("Aviso:") && r.contains("2009") && r.contains("fuera del rango"), r);
+        verify(membresias).save(any(DeportistaPerteneceGrupo.class));
+    }
+
+    @Test
+    void conCupoDisponibleNoHayAviso() {
+        CategoriaNivel cat = new CategoriaNivel();
+        cat.setCantidadMax(5);
+        grupoA.setCategoriaNivel(cat);
+        assertEquals("Deportista agregado correctamente al grupo", servicio.agregarDeportistaAGrupo(10, 1, null));
     }
 
     @Test
