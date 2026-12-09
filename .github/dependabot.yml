@@ -34,3 +34,8 @@ updates:
       interval: weekly
       day: monday
       timezone: America/Bogota
+    ignore:
+      # El proyecto se compila y prueba con Java 21 (LTS): la imagen de produccion debe seguir en 21.
+      # Pasar a otra version mayor de Java se decide a mano, con pom, CI e imagen juntos.
+      - dependency-name: "eclipse-temurin"
+        update-types: ["version-update:semver-major"]
