@@ -142,6 +142,17 @@ public class GrupoEntrenamientoService {
             throw new RuntimeException(motivoPlan);
         }
 
+        // Cupo y rango de ano de la categoria son un AVISO, no un bloqueo: el entrenador o el director decide
+        // si el deportista se queda (de forma temporal o permanente). Se calcula antes de guardar.
+        CategoriaNivel categoria = grupo.getCategoriaNivel();
+        Integer cupoMaximo = categoria != null ? categoria.getCantidadMax() : null;
+        int cupoActual = deportistaPerteneceGrupoRepository.findByGrupoIdAndFechaFinIsNull(grupoId).size();
+        java.time.LocalDate nac = deportista.getPersona() != null ? deportista.getPersona().getFechaNacimiento() : null;
+        String aviso = calcularMotivoNoElegible(nac != null ? nac.getYear() : null,
+                categoria != null ? categoria.getAñoNacimientoMin() : null,
+                categoria != null ? categoria.getAñoNacimientoMax() : null,
+                cupoMaximo != null && cupoActual >= cupoMaximo, cupoActual, cupoMaximo);
+
         DeportistaPerteneceGrupo membresia = new DeportistaPerteneceGrupo();
         membresia.setGrupo(grupo);
         membresia.setDeportista(deportista);
@@ -149,7 +160,9 @@ public class GrupoEntrenamientoService {
         // fechaFin queda null → membresía activa
         deportistaPerteneceGrupoRepository.save(membresia);
 
-        return "Deportista agregado correctamente al grupo";
+        return aviso == null
+                ? "Deportista agregado correctamente al grupo"
+                : "Deportista agregado al grupo. Aviso: " + aviso;
     }
 
     @Transactional
@@ -234,11 +247,12 @@ public class GrupoEntrenamientoService {
                     ? Period.between(d.getFechaNacimiento(), com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy()).getYears()
                     : null;
 
-            String motivo = calcularMotivoNoElegible(añoNacimiento, añoMin, añoMax, grupoLleno, cupoActual,
+            String motivoCategoria = calcularMotivoNoElegible(añoNacimiento, añoMin, añoMax, grupoLleno, cupoActual,
                     cupoMaximo);
-            if (motivo == null) {
-                motivo = motivoPlanYHorarios(contexto, d.getDeportistaId(), grupoId);
-            }
+            String motivoPlan = motivoPlanYHorarios(contexto, d.getDeportistaId(), grupoId);
+            String motivo = motivoCategoria != null ? motivoCategoria : motivoPlan;
+            // Cupo y rango de ano son avisos (decide el entrenador/director); cruce de horario y sesiones del plan bloquean.
+            boolean permiteExcepcion = motivoCategoria != null && motivoPlan == null;
 
             CandidatoGrupoDTO dto = new CandidatoGrupoDTO(
                     d.getDeportistaId(),
@@ -248,7 +262,8 @@ public class GrupoEntrenamientoService {
                     d.getFechaNacimiento(),
                     edad,
                     motivo == null,
-                    motivo);
+                    motivo,
+                    permiteExcepcion);
 
             if (motivo == null) {
                 elegibles.add(dto);

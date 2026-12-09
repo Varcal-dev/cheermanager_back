@@ -21,4 +21,10 @@ public class CandidatoGrupoDTO {
     private Integer edad;
     private boolean elegible;
     private String motivo; // null cuando elegible = true
+    /**
+     * true cuando el unico impedimento es el cupo o el rango de ano de nacimiento de la categoria:
+     * son avisos, y el entrenador o el director decide si lo agrega de todos modos.
+     * false cuando hay ademas un cruce de horario o un limite de sesiones del plan (esos si bloquean).
+     */
+    private boolean permiteExcepcion;
 }
