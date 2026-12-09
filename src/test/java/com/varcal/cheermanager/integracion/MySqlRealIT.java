@@ -191,6 +191,26 @@ class MySqlRealIT {
     }
 
     @Test
+    void v66CreaLosIndicesHistoricosConElClubAlFrente() {
+        // V66: las tablas que mas crecen (auditoria, log_acceso, asistencias) filtran siempre por club_id, asi que
+        // cada indice nuevo empieza por club_id. Se comprueban columnas y orden, no solo el nombre.
+        assertIndice("auditoria", "idx_auditoria_club_fecha", List.of("club_id", "fecha"));
+        assertIndice("auditoria", "idx_auditoria_club_tabla_fecha", List.of("club_id", "tabla_afectada", "fecha"));
+        assertIndice("log_acceso", "idx_log_acceso_club_fecha", List.of("club_id", "fecha"));
+        assertIndice("log_acceso", "idx_log_acceso_club_email_fecha", List.of("club_id", "email_intento", "fecha"));
+        assertIndice("log_acceso", "idx_log_acceso_club_usuario_fecha", List.of("club_id", "usuario_id", "fecha"));
+        assertIndice("asistencias", "idx_asistencias_club_fecha", List.of("club_id", "fecha"));
+        assertIndice("asistencias", "idx_asistencias_club_deportista_fecha", List.of("club_id", "deportista_id", "fecha"));
+    }
+
+    private void assertIndice(String tabla, String indice, List<String> columnas) {
+        assertEquals(columnas, jdbc.queryForList(
+                "SELECT column_name FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = ? "
+                        + "AND index_name = ? ORDER BY seq_in_index", String.class, tabla, indice),
+                "indice " + indice + " en " + tabla);
+    }
+
+    @Test
     void ochoSolicitudesSimultaneasConLaMismaClaveRegistranUnSoloPago() throws Exception {
         // F-1: la clave de idempotencia garantiza "exactamente una vez" aun cuando las solicitudes compiten. El bloqueo de
         // la factura las serializa y READ_COMMITTED hace que cada una vea el pago confirmado por la anterior.
