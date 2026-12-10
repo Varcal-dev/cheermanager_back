@@ -94,12 +94,12 @@ class JwtUtilSesionMaximaTest {
     void unTokenAnteriorAlCambioSinClaimUsaSuFechaDeEmision() {
         // Token "viejo": firmado igual pero sin sesionInicio.
         String viejo = io.jsonwebtoken.Jwts.builder()
-                .setSubject("a@b.co")
-                .setIssuedAt(new Date(System.currentTimeMillis() - 2 * HORA_MS))
-                .setExpiration(new Date(System.currentTimeMillis() + HORA_MS))
+                .subject("a@b.co")
+                .issuedAt(new Date(System.currentTimeMillis() - 2 * HORA_MS))
+                .expiration(new Date(System.currentTimeMillis() + HORA_MS))
                 .claim("userId", 1L).claim("clubId", 7)
-                .signWith((java.security.Key) ReflectionTestUtils.getField(jwtUtil, "key"),
-                        io.jsonwebtoken.SignatureAlgorithm.HS256)
+                .signWith((javax.crypto.SecretKey) ReflectionTestUtils.getField(jwtUtil, "key"),
+                        io.jsonwebtoken.Jwts.SIG.HS256)
                 .compact();
         Date inicio = jwtUtil.getSesionInicio(viejo);
         assertEquals(jwtUtil.getClaims(viejo).getIssuedAt().getTime(), inicio.getTime());
