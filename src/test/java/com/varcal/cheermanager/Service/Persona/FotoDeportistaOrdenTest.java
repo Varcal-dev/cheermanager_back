@@ -27,7 +27,7 @@ class FotoDeportistaOrdenTest {
 
     DeportistaRepository deportistas;
     FileStorageService archivos;
-    PersonaService servicio;
+    FotoDeportistaService servicio;
     Deportista deportista;
     final MockMultipartFile subida = new MockMultipartFile("archivo", "f.jpg", "image/jpeg", new byte[] {1});
 
@@ -39,7 +39,7 @@ class FotoDeportistaOrdenTest {
         deportista.setId(7);
         deportista.setFotoPerfil(VIEJA);
         when(deportistas.findById(7)).thenReturn(Optional.of(deportista));
-        servicio = new PersonaService();
+        servicio = new FotoDeportistaService();
         Fakes.inyectar(servicio, "deportistaRepository", deportistas);
         Fakes.inyectar(servicio, "fileStorageService", archivos);
     }

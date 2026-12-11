@@ -34,7 +34,7 @@ import com.varcal.cheermanager.Service.Financiero.PagoService;
 import com.varcal.cheermanager.Service.Org_dep.SolicitudInscripcionService;
 import com.varcal.cheermanager.Service.Perfil.PerfilCompetenciaSaludService;
 import com.varcal.cheermanager.Service.Perfil.PerfilDeportistaService;
-import com.varcal.cheermanager.Service.Persona.PersonaService;
+import com.varcal.cheermanager.Service.Persona.FotoDeportistaService;
 import com.varcal.cheermanager.repository.Auth.UserRepository;
 import com.varcal.cheermanager.repository.Evaluaciones.EvaluacionRepository;
 import com.varcal.cheermanager.repository.Evaluaciones.ObjetivoRepository;
@@ -91,7 +91,7 @@ class PortalBarreraPropiedadTest {
     SolicitudInscripcionService solicitudService;
     CarnetService carnetService;
     HorarioEntrenamientoRepository horarios;
-    PersonaService personaService;
+    FotoDeportistaService fotoService;
     PerfilDeportistaService perfilService;
     PerfilCompetenciaSaludService competenciaSaludService;
 
@@ -173,7 +173,7 @@ class PortalBarreraPropiedadTest {
         solicitudService = mock(SolicitudInscripcionService.class);
         carnetService = mock(CarnetService.class);
         horarios = mock(HorarioEntrenamientoRepository.class);
-        personaService = mock(PersonaService.class);
+        fotoService = mock(FotoDeportistaService.class);
         perfilService = mock(PerfilDeportistaService.class);
         competenciaSaludService = mock(PerfilCompetenciaSaludService.class);
 
@@ -181,7 +181,7 @@ class PortalBarreraPropiedadTest {
                 asistencias, evaluaciones, objetivos, rutinas, grupos, inscripciones, solicitudService);
         Fakes.inyectar(portal, "carnetService", carnetService);
         Fakes.inyectar(portal, "horarioEntrenamientoRepository", horarios);
-        Fakes.inyectar(portal, "personaService", personaService);
+        Fakes.inyectar(portal, "fotoService", fotoService);
         Fakes.inyectar(portal, "perfilService", perfilService);
         Fakes.inyectar(portal, "perfilCompetenciaSaludService", competenciaSaludService);
     }
@@ -236,7 +236,7 @@ class PortalBarreraPropiedadTest {
             mensajeAlConsultar(c, DEPORTISTA_AJENO);
         }
         verifyNoInteractions(facturaService, pagoService, asistencias, evaluaciones, objetivos, rutinas, grupos,
-                inscripciones, carnetService, horarios, personaService, perfilService, competenciaSaludService);
+                inscripciones, carnetService, horarios, fotoService, perfilService, competenciaSaludService);
         verify(solicitudService, never()).listarDeDeportista(anyInt());
         verify(solicitudService, never()).crear(anyInt(), anyInt(), any(), anyInt());
     }
@@ -258,7 +258,7 @@ class PortalBarreraPropiedadTest {
             assertEquals(NO_ENCONTRADO, mensajeAlConsultar(c.getValue(), DEPORTISTA_HIJO_1), c.getKey());
             assertEquals(NO_ENCONTRADO, mensajeAlConsultar(c.getValue(), DEPORTISTA_HIJO_2), c.getKey());
         }
-        verifyNoInteractions(facturaService, pagoService, carnetService, personaService, competenciaSaludService);
+        verifyNoInteractions(facturaService, pagoService, carnetService, fotoService, competenciaSaludService);
     }
 
     @Test
@@ -309,7 +309,7 @@ class PortalBarreraPropiedadTest {
         }
         verify(facturaService, never()).listarPorPersona(101);
         verify(competenciaSaludService, never()).salud(anyInt(), anyBoolean());
-        verifyNoInteractions(personaService);
+        verifyNoInteractions(fotoService);
     }
 
     @Test
