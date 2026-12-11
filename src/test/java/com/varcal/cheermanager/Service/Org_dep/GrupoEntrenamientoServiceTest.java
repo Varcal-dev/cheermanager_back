@@ -162,6 +162,44 @@ class GrupoEntrenamientoServiceTest {
     }
 
     @Test
+    void elCupoPropioDelGrupoPrevaleceSobreElDeLaCategoria() {
+        CategoriaNivel cat = new CategoriaNivel();
+        cat.setCantidadMax(50);                 // la categoria dejaria pasar...
+        grupoA.setCategoriaNivel(cat);
+        grupoA.setCupoMaximo(1);                // ...pero este grupo solo admite 1
+        when(membresias.findByGrupoIdAndFechaFinIsNull(1)).thenReturn(List.of(new DeportistaPerteneceGrupo()));
+
+        String r = servicio.agregarDeportistaAGrupo(10, 1, null);
+
+        assertTrue(r.contains("Aviso:") && r.contains("Cupo lleno (1/1)"), r);
+        verify(membresias).save(any(DeportistaPerteneceGrupo.class));   // sigue sin bloquear
+    }
+
+    @Test
+    void unCupoPropioMayorQueElDeLaCategoriaNoAvisa() {
+        CategoriaNivel cat = new CategoriaNivel();
+        cat.setCantidadMax(1);
+        grupoA.setCategoriaNivel(cat);
+        grupoA.setCupoMaximo(10);
+        when(membresias.findByGrupoIdAndFechaFinIsNull(1)).thenReturn(List.of(new DeportistaPerteneceGrupo()));
+
+        assertEquals("Deportista agregado correctamente al grupo", servicio.agregarDeportistaAGrupo(10, 1, null));
+    }
+
+    @Test
+    void sinCupoPropioSeUsaElDeLaCategoriaYSinNingunoNoHayLimite() {
+        CategoriaNivel cat = new CategoriaNivel();
+        cat.setCantidadMax(7);
+        grupoA.setCategoriaNivel(cat);
+        assertEquals(7, GrupoEntrenamientoService.cupoMaximoDe(grupoA));
+        grupoA.setCupoMaximo(12);
+        assertEquals(12, GrupoEntrenamientoService.cupoMaximoDe(grupoA));
+        grupoA.setCupoMaximo(null);
+        grupoA.setCategoriaNivel(null);
+        assertNull(GrupoEntrenamientoService.cupoMaximoDe(grupoA));
+    }
+
+    @Test
     void conCupoDisponibleNoHayAviso() {
         CategoriaNivel cat = new CategoriaNivel();
         cat.setCantidadMax(5);

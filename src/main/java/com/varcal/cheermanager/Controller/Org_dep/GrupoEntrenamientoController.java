@@ -83,10 +83,15 @@ public class GrupoEntrenamientoController {
             return ResponseEntity.badRequest().body("Tipo de grupo o categoría nivel no encontrado.");
         }
 
+        if (dto.getCupoMaximo() == null) {
+            return ResponseEntity.badRequest().body("La cantidad máxima de deportistas del grupo es obligatoria.");
+        }
+
         GrupoEntrenamiento grupo = new GrupoEntrenamiento();
         grupo.setNombre(dto.getNombre());
         grupo.setTipoGrupo(tipo.get());
         grupo.setCategoriaNivel(categoria.get());
+        grupo.setCupoMaximo(dto.getCupoMaximo());
 
         return ResponseEntity.ok(grupoRepo.save(grupo));
     }
@@ -110,6 +115,9 @@ public class GrupoEntrenamientoController {
         grupo.setNombre(dto.getNombre());
         grupo.setTipoGrupo(tipo.get());
         grupo.setCategoriaNivel(categoria.get());
+        if (dto.getCupoMaximo() != null) {
+            grupo.setCupoMaximo(dto.getCupoMaximo()); // bajarlo por debajo de los actuales no saca a nadie: solo avisa al agregar
+        }
 
         return ResponseEntity.ok(grupoRepo.save(grupo)); // Actualiza, no crea nuevo
     }

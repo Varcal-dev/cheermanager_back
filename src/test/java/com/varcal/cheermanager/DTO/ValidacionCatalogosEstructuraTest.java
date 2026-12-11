@@ -112,11 +112,19 @@ class ValidacionCatalogosEstructuraTest {
 
     @Test
     void grupo_exige_nombre_tipo_y_categoria() {
-        GrupoEntrenamientoDTO g = new GrupoEntrenamientoDTO(null, null, null);
+        GrupoEntrenamientoDTO g = new GrupoEntrenamientoDTO(null, null, null, null);
         assertEquals(Set.of("nombre", "tipoGrupoId", "categoriaNivelId"), campos(g));
-        assertTrue(campos(new GrupoEntrenamientoDTO("Ratels Prep", 1, 2)).isEmpty());
-        assertEquals(Set.of("nombre"), campos(new GrupoEntrenamientoDTO("g".repeat(256), 1, 2)));
-        assertEquals(Set.of("nombre"), campos(new GrupoEntrenamientoDTO("  ", 1, 2)));
+        assertTrue(campos(new GrupoEntrenamientoDTO("Ratels Prep", 1, 2, 20)).isEmpty());
+        assertEquals(Set.of("nombre"), campos(new GrupoEntrenamientoDTO("g".repeat(256), 1, 2, 20)));
+        assertEquals(Set.of("nombre"), campos(new GrupoEntrenamientoDTO("  ", 1, 2, 20)));
+    }
+
+    @Test
+    void grupo_cupo_maximo_entre_1_y_500_y_opcional_en_el_dto() {
+        assertTrue(campos(new GrupoEntrenamientoDTO("Ratels Prep", 1, 2, null)).isEmpty()); // el controlador lo exige al crear
+        assertEquals(Set.of("cupoMaximo"), campos(new GrupoEntrenamientoDTO("Ratels Prep", 1, 2, 0)));
+        assertEquals(Set.of("cupoMaximo"), campos(new GrupoEntrenamientoDTO("Ratels Prep", 1, 2, 501)));
+        assertTrue(campos(new GrupoEntrenamientoDTO("Ratels Prep", 1, 2, 500)).isEmpty());
     }
 
     @Test

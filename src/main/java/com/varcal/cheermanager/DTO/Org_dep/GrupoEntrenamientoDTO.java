@@ -1,5 +1,7 @@
 package com.varcal.cheermanager.DTO.Org_dep;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -17,6 +19,10 @@ public class GrupoEntrenamientoDTO {
     private Integer tipoGrupoId;
     @NotNull(message = "La categoría de nivel es obligatoria")
     private Integer categoriaNivelId;
+    // Obligatorio al CREAR (lo exige el controlador); al editar, si no llega se conserva el actual.
+    @Min(value = 1, message = "El cupo máximo debe ser al menos 1")
+    @Max(value = 500, message = "El cupo máximo no puede superar 500")
+    private Integer cupoMaximo;
 
     // Getters y setters
 }
