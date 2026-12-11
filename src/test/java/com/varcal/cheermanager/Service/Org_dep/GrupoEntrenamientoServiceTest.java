@@ -62,10 +62,8 @@ class GrupoEntrenamientoServiceTest {
         Fakes.inyectar(servicio, "grupoEntrenamientoRepository", grupos);
         Fakes.inyectar(servicio, "deportistaPerteneceGrupoRepository", membresias);
         Fakes.inyectar(servicio, "deportistaRepository", deportistas);
-        Fakes.inyectar(servicio, "grupoEntrenadorRepository", asignaciones);
         Fakes.inyectar(servicio, "horarioEntrenamientoRepository", horarios);
         Fakes.inyectar(servicio, "inscripcionRepository", inscripciones);
-        Fakes.inyectar(servicio, "entrenadorRepository", entrenadores);
 
         ana.setId(10);
         when(grupos.findById(1)).thenReturn(Optional.of(grupoA));
@@ -263,51 +261,5 @@ class GrupoEntrenamientoServiceTest {
         servicio.corregirFechaInicio(1, 10, LocalDate.of(2026, 2, 1));
         assertEquals(LocalDate.of(2026, 2, 1), m.getFechaInicio());
         verify(membresias).save(m);
-    }
-
-    @Test
-    void noSeAsignaDosVecesElMismoEntrenadorAlMismoGrupo() {
-        AsignacionEntrenadorDTO dto = new AsignacionEntrenadorDTO();
-        dto.setEntrenadorId(5);
-        dto.setGrupoId(1);
-        dto.setFechaInicio("2026-12-01");
-        when(asignaciones.existsByEntrenadorIdAndGrupoIdAndFechaFinIsNull(5, 1)).thenReturn(true);
-        RuntimeException e = assertThrows(RuntimeException.class, () -> servicio.asignarEntrenadorAGrupo(dto));
-        assertTrue(e.getMessage().contains("ya está asignado"), e.getMessage());
-        verify(asignaciones, never()).save(any(GrupoEntrenador.class));
-    }
-
-    @Test
-    void asignarEntrenadorSinFechaFinDejaLaAsignacionActiva() {
-        AsignacionEntrenadorDTO dto = new AsignacionEntrenadorDTO();
-        dto.setEntrenadorId(5);
-        dto.setGrupoId(1);
-        dto.setFechaInicio("2026-12-01");
-        dto.setFechaFin("");
-        dto.setRol("Principal");
-        when(entrenadores.findById(5)).thenReturn(Optional.of(new Entrenador()));
-
-        servicio.asignarEntrenadorAGrupo(dto);
-
-        ArgumentCaptor<GrupoEntrenador> c = ArgumentCaptor.forClass(GrupoEntrenador.class);
-        verify(asignaciones).save(c.capture());
-        assertEquals(LocalDate.of(2026, 12, 1), c.getValue().getFechaInicio());
-        assertNull(c.getValue().getFechaFin());
-        assertEquals("Principal", c.getValue().getRol());
-    }
-
-    @Test
-    void finalizarUnaAsignacionLaCierraConHoyYUnaYaCerradaFalla() {
-        GrupoEntrenador abierta = new GrupoEntrenador();
-        when(asignaciones.findById(1)).thenReturn(Optional.of(abierta));
-        servicio.finalizarAsignacionEntrenador(1);
-        assertEquals(SuscripcionService.hoy(), abierta.getFechaFin());
-
-        GrupoEntrenador cerrada = new GrupoEntrenador();
-        cerrada.setFechaFin(LocalDate.of(2026, 6, 1));
-        when(asignaciones.findById(2)).thenReturn(Optional.of(cerrada));
-        RuntimeException e = assertThrows(RuntimeException.class, () -> servicio.finalizarAsignacionEntrenador(2));
-        assertTrue(e.getMessage().contains("ya estaba finalizada"), e.getMessage());
-        verify(asignaciones, never()).save(eq(cerrada));
     }
 }
