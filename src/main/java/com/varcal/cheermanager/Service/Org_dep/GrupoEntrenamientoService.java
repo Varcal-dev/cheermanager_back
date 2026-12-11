@@ -50,7 +50,7 @@ public class GrupoEntrenamientoService {
     private DeportistaPerteneceGrupoRepository deportistaPerteneceGrupoRepository;
 
     @Autowired
-    private InscripcionService inscripcionService;
+    private InscripcionConsultaService inscripcionConsulta;
 
     @Autowired
     private DeportistaRepository deportistaRepository;
@@ -236,7 +236,7 @@ public class GrupoEntrenamientoService {
                 .stream().map(m -> m.getDeportista().getId()).collect(Collectors.toSet());
         ContextoHorarios contexto = cargarContextoHorarios();
 
-        List<DeportistaInscritoDTO> candidatos = inscripcionService.obtenerDeportistasInscritosDTO().stream()
+        List<DeportistaInscritoDTO> candidatos = inscripcionConsulta.obtenerDeportistasInscritosDTO().stream()
                 .filter(d -> "Activa".equalsIgnoreCase(d.getEstadoInscripcion()))
                 .filter(d -> !yaEnEsteGrupo.contains(d.getDeportistaId()))
                 .toList();
@@ -288,7 +288,7 @@ public class GrupoEntrenamientoService {
     // que las dos vistas nunca queden desincronizadas si el criterio cambia.
     @Transactional(readOnly = true)
     public GruposElegiblesResponseDTO obtenerGruposElegiblesParaDeportista(Integer deportistaId) {
-        DeportistaInscritoDTO deportista = inscripcionService.obtenerDeportistasInscritosDTO().stream()
+        DeportistaInscritoDTO deportista = inscripcionConsulta.obtenerDeportistasInscritosDTO().stream()
                 .filter(d -> d.getDeportistaId().equals(deportistaId))
                 .findFirst()
                 .orElseThrow(() -> new RuntimeException(
