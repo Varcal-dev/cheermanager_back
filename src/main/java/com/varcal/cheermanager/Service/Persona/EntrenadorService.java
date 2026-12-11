@@ -28,6 +28,9 @@ public class EntrenadorService {
     private PersonaService personaService;
 
     @Autowired
+    private CuentaAccesoService cuentaService;
+
+    @Autowired
     private PersonaRepository personaRepository;
 
     @Autowired
@@ -78,7 +81,7 @@ public class EntrenadorService {
         Entrenador entrenadorGuardado = entrenadorRepository.save(entrenador);
 
         // Registrar al entrenador como usuario
-        String username = personaService.generarUsername(
+        String username = cuentaService.generarUsername(
                 entrenadorDTO.getNombre(),
                 entrenadorDTO.getApellidos());
         String email = username + "@cheermanager.com"; // Generar un email ficticio o usar uno proporcionado
@@ -89,7 +92,7 @@ public class EntrenadorService {
         // Antes se calculaban username/email/password/rol pero NUNCA se creaba el
         // usuario:
         // el entrenador quedaba sin acceso al sistema.
-        personaService.registrarUsuario(personaGuardada, username, email, password, rolEntrenador.getId(), true);
+        cuentaService.registrarUsuario(personaGuardada, username, email, password, rolEntrenador.getId(), true);
 
         return entrenadorGuardado;
     }

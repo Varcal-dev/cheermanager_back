@@ -135,6 +135,12 @@ class AltaDeportistaCupoTest {
         Fakes.inyectar(servicio, "historialDeportistaEstadoRepository", historial);
         Fakes.inyectar(servicio, "inscripcionRepository", inscripciones);
         Fakes.inyectar(servicio, "tenantLookup", lookup);
+        CuentaAccesoService cuentas = new CuentaAccesoService();
+        Fakes.inyectar(cuentas, "tenantLookup", lookup);
+        Fakes.inyectar(cuentas, "userRepository", usuarios);
+        Fakes.inyectar(cuentas, "rolRepository", roles);
+        Fakes.inyectar(cuentas, "deportistaRepository", deportistas);
+        Fakes.inyectar(servicio, "cuentaService", cuentas);
         Fakes.inyectar(servicio, "referencias", mock(ReferenciasClub.class));
         Fakes.inyectar(servicio, "historialNivelDeportistaService", mock(HistorialNivelDeportistaService.class));
         Fakes.inyectar(servicio, "fileStorageService", mock(FileStorageService.class));

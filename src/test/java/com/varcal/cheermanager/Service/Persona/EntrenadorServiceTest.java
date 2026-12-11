@@ -31,6 +31,7 @@ import com.varcal.cheermanager.testsupport.Fakes;
 class EntrenadorServiceTest {
 
     PersonaService personas;
+    CuentaAccesoService usuarios;
     PersonaRepository personaRepo;
     EntrenadorRepository entrenadorRepo;
     EstadoPersonaRepository estadoRepo;
@@ -41,6 +42,7 @@ class EntrenadorServiceTest {
     @BeforeEach
     void setUp() {
         personas = mock(PersonaService.class);
+        usuarios = mock(CuentaAccesoService.class);
         personaRepo = mock(PersonaRepository.class);
         entrenadorRepo = mock(EntrenadorRepository.class);
         estadoRepo = mock(EstadoPersonaRepository.class);
@@ -48,6 +50,7 @@ class EntrenadorServiceTest {
         userRepo = mock(UserRepository.class);
         servicio = new EntrenadorService();
         Fakes.inyectar(servicio, "personaService", personas);
+        Fakes.inyectar(servicio, "cuentaService", usuarios);
         Fakes.inyectar(servicio, "personaRepository", personaRepo);
         Fakes.inyectar(servicio, "entrenadorRepository", entrenadorRepo);
         Fakes.inyectar(servicio, "estadoPersonaRepository", estadoRepo);
@@ -65,7 +68,7 @@ class EntrenadorServiceTest {
         rol.setId(9);
         when(estadoRepo.findById(1)).thenReturn(Optional.of(activo));
         when(rolRepo.findByNombre("Entrenador")).thenReturn(Optional.of(rol));
-        when(personas.generarUsername("Ana", "Perez")).thenReturn("ana.perez");
+        when(usuarios.generarUsername("Ana", "Perez")).thenReturn("ana.perez");
         EntrenadorDTO dto = new EntrenadorDTO();
         dto.setNombre("Ana");
         dto.setApellidos("Perez");
@@ -76,7 +79,7 @@ class EntrenadorServiceTest {
 
         assertSame(activo, e.getEstado());
         assertEquals("Ana", e.getPersona().getNombre());
-        verify(personas).registrarUsuario(eq(e.getPersona()), eq("ana.perez"), eq("ana.perez@cheermanager.com"),
+        verify(usuarios).registrarUsuario(eq(e.getPersona()), eq("ana.perez"), eq("ana.perez@cheermanager.com"),
                 anyString(), eq(9), eq(true));
     }
 
@@ -90,7 +93,7 @@ class EntrenadorServiceTest {
         dto.setEstadoId(1);
 
         assertThrows(RuntimeException.class, () -> servicio.registrarEntrenador(dto));
-        verify(personas, never()).registrarUsuario(any(), any(), any(), any(), any(), anyBoolean());
+        verify(usuarios, never()).registrarUsuario(any(), any(), any(), any(), any(), anyBoolean());
     }
 
     @Test
