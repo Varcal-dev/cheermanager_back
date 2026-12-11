@@ -35,7 +35,7 @@ class CuentaAccesoServiceTest {
         roles = mock(RolRepository.class);
         usuarios = mock(UserRepository.class);
         deportistas = mock(DeportistaRepository.class);
-        servicio = new UsuarioService();
+        servicio = new CuentaAccesoService();
         Fakes.inyectar(servicio, "tenantLookup", lookup);
         Fakes.inyectar(servicio, "rolRepository", roles);
         Fakes.inyectar(servicio, "userRepository", usuarios);

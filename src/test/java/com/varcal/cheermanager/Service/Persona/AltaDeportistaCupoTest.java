@@ -135,7 +135,7 @@ class AltaDeportistaCupoTest {
         Fakes.inyectar(servicio, "historialDeportistaEstadoRepository", historial);
         Fakes.inyectar(servicio, "inscripcionRepository", inscripciones);
         Fakes.inyectar(servicio, "tenantLookup", lookup);
-        CuentaAccesoService cuentas = new UsuarioService();
+        CuentaAccesoService cuentas = new CuentaAccesoService();
         Fakes.inyectar(cuentas, "tenantLookup", lookup);
         Fakes.inyectar(cuentas, "userRepository", usuarios);
         Fakes.inyectar(cuentas, "rolRepository", roles);
