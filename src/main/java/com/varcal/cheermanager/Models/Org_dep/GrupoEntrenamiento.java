@@ -26,6 +26,10 @@ public class GrupoEntrenamiento {
     @Column(name = "nombre", nullable = false)
     private String nombre;
 
+    /** Cantidad maxima de deportistas del grupo. null = sin cupo propio (aplica el de la categoria, si lo tiene). */
+    @jakarta.persistence.Column(name = "cupo_maximo")
+    private Integer cupoMaximo;
+
     @ManyToOne
     @JoinColumn(name = "tipo_grupo_id")
     private TipoGrupo tipoGrupo;

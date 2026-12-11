@@ -88,7 +88,7 @@ public class GrupoEntrenamientoService {
             return motivoPlan;
         }
         CategoriaNivel categoria = grupo.getCategoriaNivel();
-        Integer cupoMaximo = categoria != null ? categoria.getCantidadMax() : null;
+        Integer cupoMaximo = cupoMaximoDe(grupo);
         int cupoActual = deportistaPerteneceGrupoRepository.findByGrupoIdAndFechaFinIsNull(grupoId).size();
         boolean lleno = cupoMaximo != null && cupoActual >= cupoMaximo;
         java.time.LocalDate nac = deportista.getPersona().getFechaNacimiento();
@@ -126,7 +126,7 @@ public class GrupoEntrenamientoService {
         // Cupo y rango de ano de la categoria son un AVISO, no un bloqueo: el entrenador o el director decide
         // si el deportista se queda (de forma temporal o permanente). Se calcula antes de guardar.
         CategoriaNivel categoria = grupo.getCategoriaNivel();
-        Integer cupoMaximo = categoria != null ? categoria.getCantidadMax() : null;
+        Integer cupoMaximo = cupoMaximoDe(grupo);
         int cupoActual = deportistaPerteneceGrupoRepository.findByGrupoIdAndFechaFinIsNull(grupoId).size();
         java.time.LocalDate nac = deportista.getPersona() != null ? deportista.getPersona().getFechaNacimiento() : null;
         String aviso = calcularMotivoNoElegible(nac != null ? nac.getYear() : null,
@@ -171,7 +171,7 @@ public class GrupoEntrenamientoService {
         CategoriaNivel categoria = grupo.getCategoriaNivel();
         Integer añoMin = categoria != null ? categoria.getAñoNacimientoMin() : null;
         Integer añoMax = categoria != null ? categoria.getAñoNacimientoMax() : null;
-        Integer cupoMaximo = categoria != null ? categoria.getCantidadMax() : null;
+        Integer cupoMaximo = cupoMaximoDe(grupo);
 
         int cupoActual = deportistaPerteneceGrupoRepository.findByGrupoIdAndFechaFinIsNull(grupoId).size();
         boolean grupoLleno = cupoMaximo != null && cupoActual >= cupoMaximo;
@@ -257,7 +257,7 @@ public class GrupoEntrenamientoService {
             CategoriaNivel categoria = grupo.getCategoriaNivel();
             Integer añoMin = categoria != null ? categoria.getAñoNacimientoMin() : null;
             Integer añoMax = categoria != null ? categoria.getAñoNacimientoMax() : null;
-            Integer cupoMaximo = categoria != null ? categoria.getCantidadMax() : null;
+            Integer cupoMaximo = cupoMaximoDe(grupo);
 
             int cupoActual = deportistaPerteneceGrupoRepository
                     .findByGrupoIdAndFechaFinIsNull(grupo.getId()).size();
@@ -408,6 +408,15 @@ public class GrupoEntrenamientoService {
         deportistaPerteneceGrupoRepository.save(membresia);
 
         return "Deportista removido del grupo correctamente";
+    }
+
+    // Cupo del grupo: el propio (se pide al crearlo) y, si no tiene, el de su categoria. null = sin limite.
+    public static Integer cupoMaximoDe(GrupoEntrenamiento grupo) {
+        if (grupo.getCupoMaximo() != null) {
+            return grupo.getCupoMaximo();
+        }
+        CategoriaNivel categoria = grupo.getCategoriaNivel();
+        return categoria != null ? categoria.getCantidadMax() : null;
     }
 
     private GrupoEntrenamientoResponseDTO convertirAGrupoResponseDTO(
