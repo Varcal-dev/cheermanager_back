@@ -44,7 +44,7 @@ import com.varcal.cheermanager.Service.Auth.RolService;
 import com.varcal.cheermanager.Service.Auth.UsuarioService;
 import com.varcal.cheermanager.Service.Persona.GeneroService;
 import com.varcal.cheermanager.Service.Persona.PersonaService;
-import com.varcal.cheermanager.Service.Persona.UsuarioService;
+import com.varcal.cheermanager.Service.Persona.CuentaAccesoService;
 import com.varcal.cheermanager.Utils.RequiresPermission;
 import com.varcal.cheermanager.repository.Auth.RolRepository;
 import com.varcal.cheermanager.security.AutorizacionCache;
@@ -82,7 +82,7 @@ public class UserController {
     private RolService rolService;
 
     @Autowired
-    private UsuarioService usuarioService;
+    private CuentaAccesoService cuentaService;
 
     @Autowired
     private com.varcal.cheermanager.Service.Auth.JerarquiaAccesoService jerarquia;
@@ -126,7 +126,7 @@ public class UserController {
 
             // Si no hay persona, el valor queda en null — se permite
             // Registrar el usuario. La clave la conoce quien la escribe: su duenno debe cambiarla al ingresar.
-            Usuario usuario = usuarioService.registrarUsuario(
+            Usuario usuario = cuentaService.registrarUsuario(
                     persona,
                     usuarioDTO.getUsername(),
                     usuarioDTO.getEmail(),
@@ -454,7 +454,7 @@ public class UserController {
                 return negado(e);
             }
         }
-        String clave = usuarioService.restablecerClaveTemporal(usuarioId.longValue());
+        String clave = cuentaService.restablecerClaveTemporal(usuarioId.longValue());
         return ResponseEntity.ok(java.util.Map.of("claveTemporal", clave,
                 "aviso", "Entregala por un canal privado. Debera cambiarla al ingresar."));
     }

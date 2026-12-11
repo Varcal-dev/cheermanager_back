@@ -22,7 +22,7 @@ import com.varcal.cheermanager.DTO.Ath.UsuarioDTO;
 import com.varcal.cheermanager.Models.Auth.Usuario;
 import com.varcal.cheermanager.Service.Auth.JerarquiaAccesoService;
 import com.varcal.cheermanager.Service.Persona.PersonaService;
-import com.varcal.cheermanager.Service.Persona.UsuarioService;
+import com.varcal.cheermanager.Service.Persona.CuentaAccesoService;
 import com.varcal.cheermanager.repository.Auth.UserRepository;
 
 /** Una clave que escribe otra persona (al crear el usuario o al editarlo) obliga a su dueño a cambiarla. */
@@ -34,7 +34,7 @@ class UserControllerClaveAsignadaTest {
 
     @Mock UserRepository userRepository;
     @Mock PersonaService personaService;
-    @Mock UsuarioService usuarioService;
+    @Mock CuentaAccesoService cuentaService;
     @Mock JerarquiaAccesoService jerarquia;
     @InjectMocks UserController controller;
 
@@ -92,12 +92,12 @@ class UserControllerClaveAsignadaTest {
     void nadieSeGeneraUnaClaveTemporalASiMismo() {
         sesion(ADMIN, false);
         assertEquals(400, controller.claveTemporal(ADMIN).getStatusCode().value());
-        verifyNoInteractions(usuarioService);
+        verifyNoInteractions(cuentaService);
     }
 
     @Test
     void siSePuedeGenerarParaOtroYEnSoporteParaElAdministrador() {
-        when(usuarioService.restablecerClaveTemporal(anyLong())).thenReturn("Temporal123");
+        when(cuentaService.restablecerClaveTemporal(anyLong())).thenReturn("Temporal123");
 
         sesion(ADMIN, false);
         assertEquals(200, controller.claveTemporal(OTRO).getStatusCode().value());
@@ -113,11 +113,11 @@ class UserControllerClaveAsignadaTest {
         dto.setPassword("ClaveInicial123");
         Usuario creado = new Usuario();
         creado.setId(OTRO);
-        when(usuarioService.registrarUsuario(null, "nuevo", "nuevo@club.test", "ClaveInicial123", null, true))
+        when(cuentaService.registrarUsuario(null, "nuevo", "nuevo@club.test", "ClaveInicial123", null, true))
                 .thenReturn(creado);
 
         assertEquals(200, controller.registrarUsuario(dto).getStatusCode().value());
 
-        verify(usuarioService).registrarUsuario(null, "nuevo", "nuevo@club.test", "ClaveInicial123", null, true);
+        verify(cuentaService).registrarUsuario(null, "nuevo", "nuevo@club.test", "ClaveInicial123", null, true);
     }
 }

@@ -33,9 +33,9 @@ class InvalidacionAutorizacionArquitecturaTest {
             Map.entry("ClubService#nuevoRol", "club nuevo: aun no hay entradas de ese club en el cache"),
             Map.entry("PlataformaService#crearUsuario", "usuario nuevo: los usuarios inexistentes nunca se guardan"),
             Map.entry("AcudienteService#crearAcceso", "usuario nuevo: los usuarios inexistentes nunca se guardan"),
-            Map.entry("UsuarioService#registrarUsuario", "usuario nuevo: los usuarios inexistentes nunca se guardan"),
-            Map.entry("UsuarioService#vincularDeportistaConUsuario", "solo cambia la persona vinculada, no el rol ni el estado"),
-            Map.entry("UsuarioService#desvinculcarDeportistaDeUsuario", "solo cambia la persona vinculada, no el rol ni el estado"),
+            Map.entry("CuentaAccesoService#registrarUsuario", "usuario nuevo: los usuarios inexistentes nunca se guardan"),
+            Map.entry("CuentaAccesoService#vincularDeportistaConUsuario", "solo cambia la persona vinculada, no el rol ni el estado"),
+            Map.entry("CuentaAccesoService#desvinculcarDeportistaDeUsuario", "solo cambia la persona vinculada, no el rol ni el estado"),
             Map.entry("UserController#actualizarMiPerfil", "datos de perfil propios (correo, nombre...); no toca rol ni activo"));
 
     private static final Pattern ESCRITURA = Pattern.compile(

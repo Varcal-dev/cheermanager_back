@@ -31,7 +31,7 @@ import com.varcal.cheermanager.testsupport.Fakes;
 class EntrenadorServiceTest {
 
     PersonaService personas;
-    UsuarioService usuarios;
+    CuentaAccesoService usuarios;
     PersonaRepository personaRepo;
     EntrenadorRepository entrenadorRepo;
     EstadoPersonaRepository estadoRepo;
@@ -42,7 +42,7 @@ class EntrenadorServiceTest {
     @BeforeEach
     void setUp() {
         personas = mock(PersonaService.class);
-        usuarios = mock(UsuarioService.class);
+        usuarios = mock(CuentaAccesoService.class);
         personaRepo = mock(PersonaRepository.class);
         entrenadorRepo = mock(EntrenadorRepository.class);
         estadoRepo = mock(EstadoPersonaRepository.class);
@@ -50,7 +50,7 @@ class EntrenadorServiceTest {
         userRepo = mock(UserRepository.class);
         servicio = new EntrenadorService();
         Fakes.inyectar(servicio, "personaService", personas);
-        Fakes.inyectar(servicio, "usuarioService", usuarios);
+        Fakes.inyectar(servicio, "cuentaService", usuarios);
         Fakes.inyectar(servicio, "personaRepository", personaRepo);
         Fakes.inyectar(servicio, "entrenadorRepository", entrenadorRepo);
         Fakes.inyectar(servicio, "estadoPersonaRepository", estadoRepo);

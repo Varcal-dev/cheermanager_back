@@ -34,7 +34,7 @@ import com.varcal.cheermanager.Service.Historiales.HistorialMedicoService;
 import com.varcal.cheermanager.Service.Org_dep.GrupoEntrenamientoService;
 import com.varcal.cheermanager.Service.Persona.FotoDeportistaService;
 import com.varcal.cheermanager.Service.Persona.PersonaService;
-import com.varcal.cheermanager.Service.Persona.UsuarioService;
+import com.varcal.cheermanager.Service.Persona.CuentaAccesoService;
 import com.varcal.cheermanager.Utils.RequiresPermission;
 import com.varcal.cheermanager.repository.Financiero.ConvenioRepository;
 import com.varcal.cheermanager.repository.Personas.DeportistaRepository;
@@ -57,7 +57,7 @@ public class DeprotistasController {
     private FotoDeportistaService fotoService;
 
     @Autowired
-    private UsuarioService usuarioService;
+    private CuentaAccesoService cuentaService;
 
     @Autowired
     private ConvenioRepository convenioRepository;
@@ -205,7 +205,7 @@ public class DeprotistasController {
             @PathVariable Integer id,
             @Valid @RequestBody VincularDeportistaUsuarioDTO dto) {
         try {
-            usuarioService.vincularDeportistaConUsuario(id, dto.getUsuarioId());
+            cuentaService.vincularDeportistaConUsuario(id, dto.getUsuarioId());
             return ResponseEntity.ok("Deportista vinculado al usuario exitosamente");
         } catch (RuntimeException e) {
             return ResponseEntity.status(400).body(ErrorPublico.de(e));
@@ -218,7 +218,7 @@ public class DeprotistasController {
     @RequiresPermission("modificar_deportista")
     public ResponseEntity<?> desvinculcarUsuario(@PathVariable Integer id) {
         try {
-            usuarioService.desvinculcarDeportistaDeUsuario(id);
+            cuentaService.desvinculcarDeportistaDeUsuario(id);
             return ResponseEntity.ok("Deportista desvinculado del usuario exitosamente");
         } catch (RuntimeException e) {
             return ResponseEntity.status(404).body(ErrorPublico.de(e));
@@ -231,7 +231,7 @@ public class DeprotistasController {
     @RequiresPermission("ver_deportista")
     public ResponseEntity<?> obtenerUsuarioVinculado(@PathVariable Integer id) {
         try {
-            Usuario usuario = usuarioService.obtenerUsuarioDeDeportista(id);
+            Usuario usuario = cuentaService.obtenerUsuarioDeDeportista(id);
             return ResponseEntity.ok(new com.varcal.cheermanager.DTO.Ath.UsuarioDTO(usuario));
         } catch (RuntimeException e) {
             return ResponseEntity.status(404).body(ErrorPublico.de(e));

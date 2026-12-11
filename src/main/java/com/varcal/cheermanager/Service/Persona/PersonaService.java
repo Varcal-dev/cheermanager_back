@@ -64,7 +64,7 @@ public class PersonaService {
     private VinculosPersonaService vinculos;
 
     @Autowired
-    private UsuarioService usuarioService;
+    private CuentaAccesoService cuentaService;
 
     @Autowired
     private DeportistaRepository deportistaRepository;
@@ -230,7 +230,7 @@ public class PersonaService {
 
         // Registrar al deportista como usuario
         // Registrar al deportista como usuario
-        String username = usuarioService.generarUsername(
+        String username = cuentaService.generarUsername(
                 deportistaDTO.getNombre(),
                 deportistaDTO.getApellidos());
         String email = username + "@cheermanager.com";
@@ -243,7 +243,7 @@ public class PersonaService {
         Rol rolDeportista = rolRepository.findByNombre("Deportista")
                 .orElseThrow(() -> new RuntimeException("El rol 'Deportista' no existe en la base de datos"));
 
-        usuarioService.registrarUsuario(personaGuardada, username, email, password, rolDeportista.getId(), true);
+        cuentaService.registrarUsuario(personaGuardada, username, email, password, rolDeportista.getId(), true);
 
         return deportistaGuardado;
     }

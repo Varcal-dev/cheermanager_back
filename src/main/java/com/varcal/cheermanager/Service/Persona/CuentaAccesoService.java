@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
  * (Antes vivia en PersonaService.)
  */
 @Service
-public class UsuarioService {
+public class CuentaAccesoService {
 
     @Autowired
     private TenantLookupRepository tenantLookup;

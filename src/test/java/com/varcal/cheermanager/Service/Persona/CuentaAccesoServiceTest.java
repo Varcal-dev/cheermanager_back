@@ -21,13 +21,13 @@ import com.varcal.cheermanager.repository.Personas.DeportistaRepository;
 import com.varcal.cheermanager.testsupport.Fakes;
 
 /** Cuentas de acceso: alta, clave temporal y vinculo usuario-deportista. */
-class UsuarioServiceTest {
+class CuentaAccesoServiceTest {
 
     TenantLookupRepository lookup;
     RolRepository roles;
     UserRepository usuarios;
     DeportistaRepository deportistas;
-    UsuarioService servicio;
+    CuentaAccesoService servicio;
 
     @BeforeEach
     void setUp() {
