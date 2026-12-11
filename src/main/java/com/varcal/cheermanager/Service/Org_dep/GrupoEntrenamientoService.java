@@ -411,7 +411,7 @@ public class GrupoEntrenamientoService {
     }
 
     // Cupo del grupo: el propio (se pide al crearlo) y, si no tiene, el de su categoria. null = sin limite.
-    static Integer cupoMaximoDe(GrupoEntrenamiento grupo) {
+    public static Integer cupoMaximoDe(GrupoEntrenamiento grupo) {
         if (grupo.getCupoMaximo() != null) {
             return grupo.getCupoMaximo();
         }

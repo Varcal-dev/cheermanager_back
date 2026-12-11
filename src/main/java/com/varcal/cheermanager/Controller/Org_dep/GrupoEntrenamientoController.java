@@ -143,6 +143,8 @@ public class GrupoEntrenamientoController {
             dto.setNombre(grupo.getNombre());
             dto.setTipoGrupo(grupo.getTipoGrupo());
             dto.setCategoriaNivel(grupo.getCategoriaNivel());
+            dto.setCupoMaximo(grupo.getCupoMaximo());
+            dto.setCupoEfectivo(GrupoEntrenamientoService.cupoMaximoDe(grupo));
 
             List<DeportistaDTO> deportistas = grupo.getDeportistas().stream()
                     .map(rel -> {
