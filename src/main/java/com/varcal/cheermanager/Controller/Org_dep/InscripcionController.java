@@ -30,6 +30,7 @@ import com.varcal.cheermanager.DTO.Org_dep.InscripcionSimpleDTO;
 import com.varcal.cheermanager.Models.Financiero.Factura;
 import com.varcal.cheermanager.Models.Org_dep.Inscripcion;
 import com.varcal.cheermanager.Service.Financiero.FacturaService;
+import com.varcal.cheermanager.Service.Org_dep.CobroMensualService;
 import com.varcal.cheermanager.Service.Org_dep.InscripcionConsultaService;
 import com.varcal.cheermanager.Service.Org_dep.InscripcionService;
 import com.varcal.cheermanager.Utils.RequiresPermission;
@@ -43,6 +44,9 @@ public class InscripcionController {
 
     @Autowired
     private InscripcionConsultaService consultaService;
+
+    @Autowired
+    private CobroMensualService cobroMensualService;
 
     // Necesario para mapear las Facturas crudas del endpoint de abajo al
     // mismo DTO plano que ya usa FacturaController (ver toResponseDTO).
@@ -105,7 +109,7 @@ public class InscripcionController {
 
     // Dispara la generación de cobros de mensualidad de un período (formato
     // yyyy-MM). Si no se indica `periodo`, usa el mes actual. Es manual a
-    // propósito — ver comentario en InscripcionService.generarCobrosMensualidad.
+    // propósito — ver comentario en CobroMensualService.generarCobrosMensualidad.
     @PostMapping("/generar-cobros-mensualidad")
     @RequiresPermission("gestionar_inscripciones")
     public ResponseEntity<?> generarCobrosMensualidad(@RequestParam(required = false) String periodo) {
@@ -113,7 +117,7 @@ public class InscripcionController {
             String periodoFinal = (periodo != null && !periodo.isBlank())
                     ? periodo
                     : YearMonth.now().toString();
-            ResumenGeneracionCobrosDTO resumen = inscripcionService.generarCobrosMensualidad(periodoFinal);
+            ResumenGeneracionCobrosDTO resumen = cobroMensualService.generarCobrosMensualidad(periodoFinal);
             return ResponseEntity.ok(resumen);
         } catch (RuntimeException e) {
             return ResponseEntity.status(400).body(ErrorPublico.de(e));

@@ -36,7 +36,7 @@ import com.varcal.cheermanager.repository.Org_dep.InscripcionRepository;
 import com.varcal.cheermanager.testsupport.Fakes;
 
 /**
- * Cobro mensual (InscripcionService.generarCobrosMensualidad): que inscripciones se cobran, una sola mensualidad por
+ * Cobro mensual (CobroMensualService.generarCobrosMensualidad): que inscripciones se cobran, una sola mensualidad por
  * periodo aunque dos procesos corran a la vez, un fallo no detiene el lote y como se combinan los descuentos.
  * Fija el comportamiento ANTES de separar el cobro mensual en su propio servicio.
  */
@@ -47,18 +47,21 @@ class InscripcionCobroMensualTest {
     InscripcionRepository inscripciones;
     FacturaRepository facturas;
     ConvenioRepository convenios;
-    InscripcionService servicio;
+    CobroMensualService servicio;
 
     @BeforeEach
     void setUp() {
         inscripciones = mock(InscripcionRepository.class);
         facturas = mock(FacturaRepository.class);
         convenios = mock(ConvenioRepository.class);
-        servicio = new InscripcionService();
+        FacturaInscripcionService facturacion = new FacturaInscripcionService();
+        Fakes.inyectar(facturacion, "facturaRepository", facturas);
+        Fakes.inyectar(facturacion, "convenioRepository", convenios);
+        servicio = new CobroMensualService();
         Fakes.inyectar(servicio, "inscripcionRepository", inscripciones);
         Fakes.inyectar(servicio, "facturaRepository", facturas);
-        Fakes.inyectar(servicio, "convenioRepository", convenios);
         Fakes.inyectar(servicio, "txManager", mock(PlatformTransactionManager.class));
+        Fakes.inyectar(servicio, "facturaInscripcion", facturacion);
         when(facturas.save(any(Factura.class))).thenAnswer(i -> i.getArgument(0));
         when(facturas.findByInscripcionIdAndPeriodo(anyInt(), anyString())).thenReturn(Optional.empty());
     }

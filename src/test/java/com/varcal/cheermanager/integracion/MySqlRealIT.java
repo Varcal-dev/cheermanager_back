@@ -65,6 +65,7 @@ import com.varcal.cheermanager.Service.Reportes.AnalisisService;
 import com.varcal.cheermanager.Service.Reportes.ReportesService;
 import com.varcal.cheermanager.Service.Inventario.VentaService;
 import com.varcal.cheermanager.DTO.Inventario.VentaDTO;
+import com.varcal.cheermanager.Service.Org_dep.CobroMensualService;
 import com.varcal.cheermanager.Service.Org_dep.InscripcionService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -132,6 +133,7 @@ class MySqlRealIT {
     @Autowired com.varcal.cheermanager.Service.Tesoreria.TesoreriaService tesoreriaService;
     @Autowired com.varcal.cheermanager.repository.Personas.EstadoPersonaRepository estadoPersonaRepository;
     @Autowired InscripcionService inscripcionService;
+    @Autowired CobroMensualService cobroMensualService;
     @Autowired FacturaRepository facturaRepository;
     @Autowired PersonaRepository personaRepository;
     @Autowired TipoPagoRepository tipoPagoRepository;
@@ -876,7 +878,7 @@ class MySqlRealIT {
         for (int i = 0; i < 2; i++) {
             resultados.add(pool.submit(() -> {
                 salida.await(); // el job y el boton manual arrancan a la vez
-                return TenantContext.runAs(2, () -> inscripcionService.generarCobrosMensualidad(periodo));
+                return TenantContext.runAs(2, () -> cobroMensualService.generarCobrosMensualidad(periodo));
             }));
         }
         salida.countDown();
