@@ -10,17 +10,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.bcrypt.BCrypt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
 
 import com.varcal.cheermanager.DTO.Persona.DeportistaDTO;
-import com.varcal.cheermanager.DTO.Persona.EntrenadorDTO;
 import com.varcal.cheermanager.DTO.Persona.PersonaDTO;
 import com.varcal.cheermanager.DTO.Persona.DeportistaVistaDTO;
 import com.varcal.cheermanager.DTO.Persona.DeportistaPerfilCompletoDTO;
 import com.varcal.cheermanager.DTO.Persona.VincularDeportistaUsuarioDTO;
 import com.varcal.cheermanager.DTO.Persona.ValidarDocumentoDTO;
 import com.varcal.cheermanager.DTO.Persona.HistorialDeportistaEstadoDTO;
-import com.varcal.cheermanager.DTO.Persona.UploadFotoDTO;
 import com.varcal.cheermanager.Models.Auth.Rol;
 import com.varcal.cheermanager.Models.Auth.Usuario;
 import com.varcal.cheermanager.Models.Personas.Deportista;
@@ -111,7 +108,7 @@ public class PersonaService {
      * sus ids no
      * son un contrato: antes se usaba findById(2), que en el seed es "Inactivo").
      */
-    private EstadoPersona estadoRetirado() {
+    EstadoPersona estadoRetirado() {
         return estadoPersonaRepository.findByEstado("Retirado")
                 .orElseThrow(
                         () -> new RuntimeException("Estado 'Retirado' no encontrado en el catalogo estados_persona"));
@@ -801,78 +798,6 @@ public class PersonaService {
         }).collect(Collectors.toList());
     }
 
-    // Método para guardar foto de perfil del deportista
-    public UploadFotoDTO guardarFotoDeportista(Integer deportistaId, MultipartFile archivo) {
-        try {
-            Deportista deportista = deportistaRepository.findById(deportistaId)
-                    .orElseThrow(() -> new RuntimeException("Deportista no encontrado con ID: " + deportistaId));
-
-            String fotoAnterior = deportista.getFotoPerfil();
-
-            // Guardar primero la nueva foto: si falla la validacion o el guardado, la foto anterior sigue intacta
-            String rutaFoto = fileStorageService.guardarFoto(archivo, "deportistas");
-
-            // Actualizar deportista con la ruta de la foto
-            try {
-                deportista.setFotoPerfil(rutaFoto);
-                deportistaRepository.save(deportista);
-            } catch (RuntimeException e) {
-                // No quedo registrada: se descarta el archivo nuevo para no dejarlo huerfano
-                try {
-                    fileStorageService.eliminarFoto(rutaFoto);
-                } catch (Exception ignorado) {
-                    // el error original es el que importa
-                }
-                throw e;
-            }
-
-            // Solo cuando la nueva ya esta registrada se elimina la anterior
-            if (fotoAnterior != null && !fotoAnterior.isEmpty()) {
-                try {
-                    fileStorageService.eliminarFoto(fotoAnterior);
-                } catch (Exception e) {
-                    // Log del error pero continuar: preferible un archivo huerfano a perder la foto vigente
-                }
-            }
-
-            return new UploadFotoDTO(
-                    true,
-                    "Foto guardada exitosamente",
-                    archivo.getOriginalFilename(),
-                    "/api/deportistas/" + deportistaId + "/foto");
-        } catch (Exception e) {
-            return new UploadFotoDTO(
-                    false,
-                    "Error al guardar la foto: " + ErrorPublico.de(e),
-                    null,
-                    null);
-        }
-    }
-
-    // Método para obtener la foto del deportista
-    public byte[] obtenerFotoDeportista(Integer deportistaId) throws Exception {
-        Deportista deportista = deportistaRepository.findById(deportistaId)
-                .orElseThrow(() -> new RuntimeException("Deportista no encontrado con ID: " + deportistaId));
-
-        if (deportista.getFotoPerfil() == null || deportista.getFotoPerfil().isEmpty()) {
-            throw new RuntimeException("El deportista no tiene foto de perfil");
-        }
-
-        return fileStorageService.descargarFoto(deportista.getFotoPerfil());
-    }
-
-    // Método para eliminar foto del deportista
-    public void eliminarFotoDeportista(Integer deportistaId) throws Exception {
-        Deportista deportista = deportistaRepository.findById(deportistaId)
-                .orElseThrow(() -> new RuntimeException("Deportista no encontrado con ID: " + deportistaId));
-
-        if (deportista.getFotoPerfil() != null && !deportista.getFotoPerfil().isEmpty()) {
-            fileStorageService.eliminarFoto(deportista.getFotoPerfil());
-            deportista.setFotoPerfil(null);
-            deportistaRepository.save(deportista);
-        }
-    }
-
     // Método para eliminar un deportista
     // @Transactional: cambia estado + escribe historial + desactiva usuario.
     // Si falla el último paso, no queremos que el deportista quede marcado como
@@ -966,132 +891,6 @@ public class PersonaService {
         boolean tieneInscripcionActiva = !inscripcionRepository
                 .findByDeportistaIdAndEstado(deportista.getId(), Inscripcion.EstadoInscripcion.Activa).isEmpty();
         return new ReactivacionResultado(deportista.getId(), activo.getEstado(), usuarios > 0, !tieneInscripcionActiva);
-    }
-
-    // Método para registrar un entrenador
-    // ==========================================
-    // Este método recibe un DTO de Entrenador y lo convierte a una entidad
-    // Entrenador
-    // @Transactional: igual que registrarDeportista, son tres guardados ligados
-    // (Persona + Entrenador + Usuario) que deben ser atómicos.
-    @Transactional
-    public Entrenador registrarEntrenador(EntrenadorDTO entrenadorDTO) {
-        // Registrar la persona
-        Persona persona = new Persona();
-        persona.setNombre(entrenadorDTO.getNombre());
-        persona.setApellidos(entrenadorDTO.getApellidos());
-        persona.setDireccion(entrenadorDTO.getDireccion());
-        persona.setTelefono(entrenadorDTO.getTelefono());
-        persona.setFechaNacimiento(entrenadorDTO.getFechaNacimiento());
-        referencias.exigirGenero(entrenadorDTO.getGeneroId());
-        persona.setGeneroId(entrenadorDTO.getGeneroId());
-        Persona personaGuardada = personaRepository.save(persona);
-
-        // Registrar el entrenador
-        Entrenador entrenador = new Entrenador();
-        entrenador.setPersona(personaGuardada);
-        entrenador.setFechaContratacion(entrenadorDTO.getFechaContratacion());
-        entrenador.setFechaContratacion(entrenadorDTO.getFechaContratacion());
-        entrenador.setEspecializacion(entrenadorDTO.getEspecializacion());
-        // entrenador.setEstadoId(entrenadorDTO.getEstadoId());
-        // Setear el estado usando la relación
-        EstadoPersona estado = estadoPersonaRepository.findById(entrenadorDTO.getEstadoId())
-                .orElseThrow(() -> new RuntimeException("Estado no encontrado"));
-        entrenador.setEstado(estado);
-        Entrenador entrenadorGuardado = entrenadorRepository.save(entrenador);
-
-        // Registrar al entrenador como usuario
-        String username = generarUsername(
-                entrenadorDTO.getNombre(),
-                entrenadorDTO.getApellidos());
-        String email = username + "@cheermanager.com"; // Generar un email ficticio o usar uno proporcionado
-        String password = ClaveTemporal.generar(); // aleatoria; el admin entrega una temporal con /clave-temporal
-        Rol rolEntrenador = rolRepository.findByNombre("Entrenador")
-                .orElseThrow(() -> new RuntimeException("El rol 'Entrenador' no existe en la base de datos"));
-
-        // Antes se calculaban username/email/password/rol pero NUNCA se creaba el
-        // usuario:
-        // el entrenador quedaba sin acceso al sistema.
-        registrarUsuario(personaGuardada, username, email, password, rolEntrenador.getId(), true);
-
-        return entrenadorGuardado;
-    }
-
-    // Método para modificar un entrenador
-    // @Transactional: actualiza Persona y Entrenador en el mismo flujo.
-    @Transactional
-    public Entrenador modificarEntrenador(Integer id, EntrenadorDTO dto) {
-
-        return entrenadorRepository.findById(id).map(entrenador -> {
-
-            Persona persona = entrenador.getPersona();
-
-            if (dto.getNombre() != null && !dto.getNombre().isBlank()) {
-                persona.setNombre(dto.getNombre());
-            }
-
-            if (dto.getApellidos() != null && !dto.getApellidos().isBlank()) {
-                persona.setApellidos(dto.getApellidos());
-            }
-
-            if (dto.getDireccion() != null) {
-                persona.setDireccion(dto.getDireccion());
-            }
-
-            if (dto.getTelefono() != null) {
-                persona.setTelefono(dto.getTelefono());
-            }
-
-            if (dto.getFechaNacimiento() != null) {
-                persona.setFechaNacimiento(dto.getFechaNacimiento());
-            }
-
-            if (dto.getGeneroId() != null) {
-                referencias.exigirGenero(dto.getGeneroId());
-                persona.setGeneroId(dto.getGeneroId());
-            }
-
-            personaRepository.save(persona);
-
-            if (dto.getFechaContratacion() != null) {
-                entrenador.setFechaContratacion(dto.getFechaContratacion());
-            }
-
-            if (dto.getEspecializacion() != null) {
-                entrenador.setEspecializacion(dto.getEspecializacion());
-            }
-
-            if (dto.getEstadoId() != null) {
-                EstadoPersona estado = estadoPersonaRepository.findById(dto.getEstadoId())
-                        .orElseThrow(() -> new RuntimeException("Estado no encontrado"));
-                entrenador.setEstado(estado);
-            }
-
-            return entrenadorRepository.save(entrenador);
-        }).orElseThrow(() -> new RuntimeException("Entrenador no encontrado"));
-    }
-
-    // Método para listar todos los entrenadores
-    public List<Entrenador> listarEntrenadores() {
-        return entrenadorRepository.findAll();
-    }
-
-    // Método para eliminar un entrenador
-    // @Transactional: cambia estado de Entrenador + desactiva su Usuario.
-    @Transactional
-    public void eliminarEntrenador(Integer id) {
-        Entrenador entrenador = entrenadorRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Entrenador no encontrado"));
-
-        entrenador.setEstado(estadoRetirado());
-        entrenadorRepository.save(entrenador);
-
-        // Desactivar usuario (si lo tiene)
-        userRepository.findByPersona(entrenador.getPersona()).ifPresent(usuario -> {
-            usuario.setActivo(false);
-            userRepository.save(usuario);
-            AutorizacionCache.olvidarUsuario(usuario.getId());
-        });
     }
 
 }

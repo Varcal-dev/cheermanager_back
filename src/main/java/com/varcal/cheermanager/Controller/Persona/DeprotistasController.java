@@ -32,6 +32,7 @@ import com.varcal.cheermanager.Models.Financiero.Convenio;
 import com.varcal.cheermanager.Models.Personas.Deportista;
 import com.varcal.cheermanager.Service.Historiales.HistorialMedicoService;
 import com.varcal.cheermanager.Service.Org_dep.GrupoEntrenamientoService;
+import com.varcal.cheermanager.Service.Persona.FotoDeportistaService;
 import com.varcal.cheermanager.Service.Persona.PersonaService;
 import com.varcal.cheermanager.Utils.RequiresPermission;
 import com.varcal.cheermanager.repository.Financiero.ConvenioRepository;
@@ -50,6 +51,9 @@ import org.springframework.data.domain.Pageable;
 public class DeprotistasController {
     @Autowired
     private PersonaService personaService;
+
+    @Autowired
+    private FotoDeportistaService fotoService;
 
     @Autowired
     private ConvenioRepository convenioRepository;
@@ -273,7 +277,7 @@ public class DeprotistasController {
             @PathVariable Integer id,
             @RequestParam("archivo") MultipartFile archivo) {
         try {
-            var resultado = personaService.guardarFotoDeportista(id, archivo);
+            var resultado = fotoService.guardarFotoDeportista(id, archivo);
             if (resultado.isExitoso()) {
                 return ResponseEntity.ok(resultado);
             } else {
@@ -288,7 +292,7 @@ public class DeprotistasController {
     @RequiresPermission("ver_deportista")
     public ResponseEntity<?> obtenerFoto(@PathVariable Integer id) {
         try {
-            byte[] imagen = personaService.obtenerFotoDeportista(id);
+            byte[] imagen = fotoService.obtenerFotoDeportista(id);
             return ResponseEntity.ok()
                     .contentType(MediaType.IMAGE_JPEG)
                     .body(imagen);
@@ -303,7 +307,7 @@ public class DeprotistasController {
     @RequiresPermission("modificar_deportista")
     public ResponseEntity<?> eliminarFoto(@PathVariable Integer id) {
         try {
-            personaService.eliminarFotoDeportista(id);
+            fotoService.eliminarFotoDeportista(id);
             return ResponseEntity.ok("Foto eliminada exitosamente");
         } catch (RuntimeException e) {
             return ResponseEntity.status(404).body(ErrorPublico.de(e));

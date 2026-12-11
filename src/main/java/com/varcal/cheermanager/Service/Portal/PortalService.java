@@ -49,7 +49,7 @@ public class PortalService {
     private com.varcal.cheermanager.repository.Horario_Asistencia.HorarioEntrenamientoRepository horarioEntrenamientoRepository;
 
     @org.springframework.beans.factory.annotation.Autowired
-    private com.varcal.cheermanager.Service.Persona.PersonaService personaService;
+    private com.varcal.cheermanager.Service.Persona.FotoDeportistaService fotoService;
 
     @org.springframework.beans.factory.annotation.Autowired
     private com.varcal.cheermanager.Service.Perfil.PerfilDeportistaService perfilService;
@@ -295,7 +295,7 @@ public class PortalService {
     }
 
     public byte[] foto(Integer deportistaId) throws Exception {
-        return personaService.obtenerFotoDeportista(propio(deportistaId).getId());
+        return fotoService.obtenerFotoDeportista(propio(deportistaId).getId());
     }
 
     /** Horarios semanales de los grupos a los que el deportista pertenece HOY, ordenados por dia y hora. */
