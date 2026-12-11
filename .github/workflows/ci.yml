@@ -40,6 +40,19 @@ jobs:
           if [ -z "$informe" ]; then echo "No hay informe de MySqlRealIT: no se ejecuto."; exit 1; fi
           cat "$informe"
           if ! grep -q "Skipped: 0," "$informe"; then echo "MySqlRealIT se omitio (Docker no disponible?)."; exit 1; fi
+      # B-4: cobertura (JaCoCo). Solo informa: no hay regla que haga fallar el job. El resumen por paquete queda en la
+      # pagina del job y el informe HTML (por clase y por linea) se descarga como artefacto.
+      - name: Resumen de cobertura
+        if: always()
+        run: python3 .github/scripts/resumen_cobertura.py target/site/jacoco/jacoco.csv >> "$GITHUB_STEP_SUMMARY"
+      - name: Subir informe de cobertura
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cobertura-jacoco
+          path: target/site/jacoco
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Subir informes si fallan las pruebas
         if: failure()
         uses: actions/upload-artifact@v7

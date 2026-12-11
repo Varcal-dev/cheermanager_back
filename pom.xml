@@ -162,6 +162,30 @@
 					</execution>
 				</executions>
 			</plugin>
+			<!-- B-4: cobertura de pruebas (solo MEDIR: sin regla check, no puede romper el build). El agente se engancha a Surefire
+			     (pruebas unitarias) y a Failsafe (MySqlRealIT) por la propiedad argLine y ambos suman en target/jacoco.exec; el
+			     informe (target/site/jacoco) se genera tras las pruebas de integracion. El CI publica el resumen por paquete.
+			     Los minimos por paquete se fijaran cuando haya una primera medicion real. -->
+			<plugin>
+				<groupId>org.jacoco</groupId>
+				<artifactId>jacoco-maven-plugin</artifactId>
+				<version>0.8.13</version>
+				<executions>
+					<execution>
+						<id>agente</id>
+						<goals>
+							<goal>prepare-agent</goal>
+						</goals>
+					</execution>
+					<execution>
+						<id>informe</id>
+						<phase>post-integration-test</phase>
+						<goals>
+							<goal>report</goal>
+						</goals>
+					</execution>
+				</executions>
+			</plugin>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
