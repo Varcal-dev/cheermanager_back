@@ -29,7 +29,7 @@ class DeportistaBusquedaTest {
 
     private final DeportistaRepository deportistas = mock(DeportistaRepository.class);
     private final NivelRepository niveles = mock(NivelRepository.class);
-    private final PersonaService service = new PersonaService();
+    private final DeportistaConsultaService service = new DeportistaConsultaService();
 
     DeportistaBusquedaTest() {
         ReflectionTestUtils.setField(service, "deportistaRepository", deportistas);

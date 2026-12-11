@@ -33,6 +33,7 @@ import com.varcal.cheermanager.Models.Personas.Deportista;
 import com.varcal.cheermanager.Service.Historiales.HistorialMedicoService;
 import com.varcal.cheermanager.Service.Org_dep.GrupoEntrenamientoService;
 import com.varcal.cheermanager.Service.Persona.FotoDeportistaService;
+import com.varcal.cheermanager.Service.Persona.DeportistaConsultaService;
 import com.varcal.cheermanager.Service.Persona.PersonaService;
 import com.varcal.cheermanager.Service.Persona.CuentaAccesoService;
 import com.varcal.cheermanager.Utils.RequiresPermission;
@@ -55,6 +56,9 @@ public class DeprotistasController {
 
     @Autowired
     private FotoDeportistaService fotoService;
+
+    @Autowired
+    private DeportistaConsultaService consultaService;
 
     @Autowired
     private CuentaAccesoService cuentaService;
@@ -106,7 +110,7 @@ public class DeprotistasController {
     @RequiresPermission("ver_deportista")
     public ResponseEntity<?> obtenerPerfilCompleto(@PathVariable Integer id) {
         try {
-            DeportistaPerfilCompletoDTO perfil = personaService.obtenerPerfilCompleto(id);
+            DeportistaPerfilCompletoDTO perfil = consultaService.obtenerPerfilCompleto(id);
             return ResponseEntity.ok(perfil);
         } catch (RuntimeException e) {
             return ResponseEntity.status(404).body(ErrorPublico.de(e));
@@ -121,14 +125,14 @@ public class DeprotistasController {
     public List<com.varcal.cheermanager.DTO.Persona.DeportistaBusquedaDTO> buscar(
             @RequestParam(value = "q", required = false) String q,
             @RequestParam(value = "limite", defaultValue = "6") int limite) {
-        return personaService.buscarDeportistas(q, limite);
+        return consultaService.buscarDeportistas(q, limite);
     }
 
     // Lista minima para selectores (no el listado completo con detalles).
     @GetMapping("/opciones")
     @RequiresPermission("ver_deportista")
     public List<com.varcal.cheermanager.DTO.Persona.DeportistaOpcionDTO> opciones() {
-        return personaService.listarDeportistasOpciones();
+        return consultaService.listarDeportistasOpciones();
     }
 
     @GetMapping()
@@ -141,9 +145,9 @@ public class DeprotistasController {
             List<DeportistaVistaDTO> deportistas;
 
             if (estadoId != null || nivelId != null || grupoId != null) {
-                deportistas = personaService.listarDeportistasConFiltros(estadoId, nivelId, grupoId);
+                deportistas = consultaService.listarDeportistasConFiltros(estadoId, nivelId, grupoId);
             } else {
-                deportistas = personaService.listarDeportistasConDetalles();
+                deportistas = consultaService.listarDeportistasConDetalles();
             }
 
             return ResponseEntity.ok(deportistas);
@@ -258,7 +262,7 @@ public class DeprotistasController {
     @RequiresPermission("ver_deportista")
     public ResponseEntity<?> obtenerHistorialEstado(@PathVariable Integer id) {
         try {
-            List<HistorialDeportistaEstadoDTO> historial = personaService.obtenerHistorialEstadoDeportista(id);
+            List<HistorialDeportistaEstadoDTO> historial = consultaService.obtenerHistorialEstadoDeportista(id);
             return ResponseEntity.ok(historial);
         } catch (RuntimeException e) {
             return ResponseEntity.status(404).body(ErrorPublico.de(e));
@@ -271,7 +275,7 @@ public class DeprotistasController {
     @RequiresPermission("ver_deportista")
     public ResponseEntity<?> obtenerHistorialEstadoGlobal() {
         try {
-            List<HistorialDeportistaEstadoDTO> historial = personaService.obtenerHistorialEstadoGlobal();
+            List<HistorialDeportistaEstadoDTO> historial = consultaService.obtenerHistorialEstadoGlobal();
             return ResponseEntity.ok(historial);
         } catch (Exception e) {
             return ResponseEntity.status(500).body("Error al obtener historial global de estado: " + ErrorPublico.de(e));

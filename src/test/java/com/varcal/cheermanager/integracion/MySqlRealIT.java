@@ -38,6 +38,7 @@ import com.varcal.cheermanager.Models.Auth.Rol;
 import com.varcal.cheermanager.repository.Auth.PermisoRepository;
 import com.varcal.cheermanager.repository.Auth.RolRepository;
 import com.varcal.cheermanager.security.AutorizacionCache;
+import com.varcal.cheermanager.Service.Persona.DeportistaConsultaService;
 import com.varcal.cheermanager.Service.Persona.PersonaService;
 import com.varcal.cheermanager.DTO.Persona.DeportistaBusquedaDTO;
 import com.varcal.cheermanager.DTO.Persona.DeportistaOpcionDTO;
@@ -118,6 +119,7 @@ class MySqlRealIT {
     @Autowired VentaService ventaService;
     @Autowired FacturaService facturaService;
     @Autowired PersonaService personaService;
+    @Autowired DeportistaConsultaService consultaService;
     @Autowired UsuarioService usuarioService;
     @Autowired AuthService authService;
     @Autowired RolRepository rolRepository;
@@ -1015,25 +1017,25 @@ class MySqlRealIT {
         });
 
         // Por nombre completo parcial, sin distinguir mayusculas.
-        List<DeportistaBusquedaDTO> r = TenantContext.runAs(2, () -> personaService.buscarDeportistas("itbusca zz" + sufijo.toUpperCase(), 6));
+        List<DeportistaBusquedaDTO> r = TenantContext.runAs(2, () -> consultaService.buscarDeportistas("itbusca zz" + sufijo.toUpperCase(), 6));
         assertEquals(1, r.size());
         assertEquals(deportistaId, r.get(0).deportistaId());
         assertEquals("ItBusca", r.get(0).nombre());
 
         // Menos de 2 letras: vacio.
-        assertTrue(TenantContext.runAs(2, () -> personaService.buscarDeportistas("i", 6)).isEmpty());
+        assertTrue(TenantContext.runAs(2, () -> consultaService.buscarDeportistas("i", 6)).isEmpty());
 
         // El limite se respeta (todos los "ItBusca" que haya, nunca mas de 1 si se pide 1).
-        assertTrue(TenantContext.runAs(2, () -> personaService.buscarDeportistas("ItBusca", 1)).size() <= 1);
+        assertTrue(TenantContext.runAs(2, () -> consultaService.buscarDeportistas("ItBusca", 1)).size() <= 1);
 
         // Otro club NO ve a este deportista (el filtro de club lo pone Hibernate).
-        List<DeportistaBusquedaDTO> otroClub = TenantContext.runAs(1, () -> personaService.buscarDeportistas("zz" + sufijo, 6));
+        List<DeportistaBusquedaDTO> otroClub = TenantContext.runAs(1, () -> consultaService.buscarDeportistas("zz" + sufijo, 6));
         assertTrue(otroClub.isEmpty(), "el club 1 no debe ver deportistas del club 2");
 
         // Opciones: incluye al deportista creado, con persona y nombre.
-        List<DeportistaOpcionDTO> opciones = TenantContext.runAs(2, () -> personaService.listarDeportistasOpciones());
+        List<DeportistaOpcionDTO> opciones = TenantContext.runAs(2, () -> consultaService.listarDeportistasOpciones());
         assertTrue(opciones.stream().anyMatch(o -> o.deportistaId().equals(deportistaId) && "ItBusca".equals(o.nombre())));
-        assertTrue(TenantContext.runAs(1, () -> personaService.listarDeportistasOpciones()).stream()
+        assertTrue(TenantContext.runAs(1, () -> consultaService.listarDeportistasOpciones()).stream()
                 .noneMatch(o -> o.deportistaId().equals(deportistaId)));
     }
 
