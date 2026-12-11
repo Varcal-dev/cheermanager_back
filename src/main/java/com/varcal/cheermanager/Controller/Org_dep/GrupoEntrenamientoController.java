@@ -37,6 +37,7 @@ import com.varcal.cheermanager.Models.Org_dep.CategoriaNivel;
 import com.varcal.cheermanager.Models.Org_dep.GrupoEntrenamiento;
 import com.varcal.cheermanager.Models.Org_dep.TipoGrupo;
 import com.varcal.cheermanager.Models.Personas.Deportista;
+import com.varcal.cheermanager.Service.Org_dep.AsignacionEntrenadorService;
 import com.varcal.cheermanager.Service.Org_dep.GrupoEntrenamientoService;
 import com.varcal.cheermanager.repository.Org_dep.CategoriaNivelRepository;
 import com.varcal.cheermanager.repository.Org_dep.GrupoEntrenamientoRepository;
@@ -54,6 +55,9 @@ public class GrupoEntrenamientoController {
     private CategoriaNivelRepository categoriaNivelRepo;
     @Autowired
     private GrupoEntrenamientoService grupoEntrenamientoService;
+
+    @Autowired
+    private AsignacionEntrenadorService asignacionService;
 
     @GetMapping
     @RequiresPermission("ver_grupo")
@@ -242,7 +246,7 @@ public class GrupoEntrenamientoController {
             @Valid @RequestBody AsignacionEntrenadorDTO dto) {
         dto.setGrupoId(grupoId); // asegúrate de que coincida
         try {
-            String respuesta = grupoEntrenamientoService.asignarEntrenadorAGrupo(dto);
+            String respuesta = asignacionService.asignarEntrenadorAGrupo(dto);
             return ResponseEntity.ok(respuesta);
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(ErrorPublico.de(e));
@@ -256,17 +260,17 @@ public class GrupoEntrenamientoController {
     @RequiresPermission("ver_grupo")
     public ResponseEntity<List<AsignacionEntrenadorResponseDTO>> listarAsignacionesDeEntrenador(
             @PathVariable Integer entrenadorId) {
-        return ResponseEntity.ok(grupoEntrenamientoService.listarAsignacionesPorEntrenador(entrenadorId));
+        return ResponseEntity.ok(asignacionService.listarAsignacionesPorEntrenador(entrenadorId));
     }
 
     // Panel "Horarios" en entrenadores/page.tsx — ver el comentario en
-    // GrupoEntrenamientoService.listarHorarioPorEntrenador() para el porqué
+    // AsignacionEntrenadorService.listarHorarioPorEntrenador() para el porqué
     // no es una entidad propia.
     @GetMapping("/entrenadores/{entrenadorId}/horario")
     @RequiresPermission("ver_grupo")
     public ResponseEntity<List<HorarioEntrenadorResponseDTO>> listarHorarioDeEntrenador(
             @PathVariable Integer entrenadorId) {
-        return ResponseEntity.ok(grupoEntrenamientoService.listarHorarioPorEntrenador(entrenadorId));
+        return ResponseEntity.ok(asignacionService.listarHorarioPorEntrenador(entrenadorId));
     }
 
     @PutMapping("/asignaciones-entrenador/{asignacionId}")
@@ -275,7 +279,7 @@ public class GrupoEntrenamientoController {
             @PathVariable Integer asignacionId,
             @Valid @RequestBody AsignacionEntrenadorUpdateDTO dto) {
         try {
-            return ResponseEntity.ok(grupoEntrenamientoService.actualizarAsignacionEntrenador(asignacionId, dto));
+            return ResponseEntity.ok(asignacionService.actualizarAsignacionEntrenador(asignacionId, dto));
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(ErrorPublico.de(e));
         }
@@ -288,7 +292,7 @@ public class GrupoEntrenamientoController {
     @RequiresPermission("modificar_grupo")
     public ResponseEntity<?> finalizarAsignacionEntrenador(@PathVariable Integer asignacionId) {
         try {
-            String resultado = grupoEntrenamientoService.finalizarAsignacionEntrenador(asignacionId);
+            String resultado = asignacionService.finalizarAsignacionEntrenador(asignacionId);
             return ResponseEntity.ok(resultado);
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(ErrorPublico.de(e));
