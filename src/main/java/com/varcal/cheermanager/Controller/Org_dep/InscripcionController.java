@@ -30,6 +30,7 @@ import com.varcal.cheermanager.DTO.Org_dep.InscripcionSimpleDTO;
 import com.varcal.cheermanager.Models.Financiero.Factura;
 import com.varcal.cheermanager.Models.Org_dep.Inscripcion;
 import com.varcal.cheermanager.Service.Financiero.FacturaService;
+import com.varcal.cheermanager.Service.Org_dep.InscripcionConsultaService;
 import com.varcal.cheermanager.Service.Org_dep.InscripcionService;
 import com.varcal.cheermanager.Utils.RequiresPermission;
 
@@ -40,6 +41,9 @@ public class InscripcionController {
     @Autowired
     private InscripcionService inscripcionService;
 
+    @Autowired
+    private InscripcionConsultaService consultaService;
+
     // Necesario para mapear las Facturas crudas del endpoint de abajo al
     // mismo DTO plano que ya usa FacturaController (ver toResponseDTO).
     @Autowired
@@ -48,19 +52,19 @@ public class InscripcionController {
     @GetMapping("/detalle")
     @RequiresPermission("gestionar_inscripciones")
     public ResponseEntity<List<InscripcionDetalleDto>> getDetalleInscripciones() {
-        return ResponseEntity.ok(inscripcionService.obtenerDetalleInscripcionesDTO());
+        return ResponseEntity.ok(consultaService.obtenerDetalleInscripcionesDTO());
     }
 
     @GetMapping("/simple")
     @RequiresPermission("gestionar_inscripciones")
     public ResponseEntity<List<InscripcionSimpleDTO>> obtenerInscripciones() {
-        return ResponseEntity.ok(inscripcionService.listarInscripcionesSimples());
+        return ResponseEntity.ok(consultaService.listarInscripcionesSimples());
     }
 
     @GetMapping("/no-inscritos")
     @RequiresPermission("gestionar_inscripciones")
     public ResponseEntity<List<DeportistaNoInscritoDTO>> getDeportistasNoInscritos() {
-        return ResponseEntity.ok(inscripcionService.obtenerDeportistasNoInscritosDTO());
+        return ResponseEntity.ok(consultaService.obtenerDeportistasNoInscritosDTO());
     }
 
     // Faltaba: el front de /grupos (DeportistaElegibleItem) depende de esto
@@ -68,7 +72,7 @@ public class InscripcionController {
     @GetMapping("/inscritos")
     @RequiresPermission("gestionar_inscripciones")  
     public ResponseEntity<List<DeportistaInscritoDTO>> getDeportistasInscritos() {
-        return ResponseEntity.ok(inscripcionService.obtenerDeportistasInscritosDTO());
+        return ResponseEntity.ok(consultaService.obtenerDeportistasInscritosDTO());
     }
 
     @GetMapping("/{id}")
@@ -91,7 +95,7 @@ public class InscripcionController {
     @RequiresPermission("gestionar_inscripciones")
     public ResponseEntity<?> obtenerFacturas(@PathVariable Integer id) {
         try {
-            List<Factura> facturas = inscripcionService.obtenerFacturasDeInscripcion(id);
+            List<Factura> facturas = consultaService.obtenerFacturasDeInscripcion(id);
             List<FacturaResponseDTO> dtos = facturaService.toResponseDTOs(facturas);
             return ResponseEntity.ok(dtos);
         } catch (RuntimeException e) {
