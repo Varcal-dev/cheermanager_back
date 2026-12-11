@@ -10,7 +10,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import com.varcal.cheermanager.DTO.Financiero.ResumenGeneracionCobrosDTO;
-import com.varcal.cheermanager.Service.Org_dep.InscripcionService;
+import com.varcal.cheermanager.Service.Org_dep.CobroMensualService;
 import com.varcal.cheermanager.Utils.CalendarioHabil;
 import com.varcal.cheermanager.Tenant.TenantContext;
 import com.varcal.cheermanager.Tenant.TenantLookupRepository;
@@ -24,7 +24,7 @@ class FacturacionMensualJobTest {
         @Override public List<Integer> idsClubesActivos() { return clubes; }
     }
 
-    static class InscripcionesFalso extends InscripcionService {
+    static class InscripcionesFalso extends CobroMensualService {
         final List<String> llamadas = new ArrayList<>();
         final List<Integer> clubesVistos = new ArrayList<>();
         final List<Integer> fallan;

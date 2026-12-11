@@ -11,7 +11,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import com.varcal.cheermanager.DTO.Financiero.ResumenGeneracionCobrosDTO;
-import com.varcal.cheermanager.Service.Org_dep.InscripcionService;
+import com.varcal.cheermanager.Service.Org_dep.CobroMensualService;
 import com.varcal.cheermanager.Utils.CalendarioHabil;
 import com.varcal.cheermanager.Tenant.TenantContext;
 import com.varcal.cheermanager.Tenant.TenantLookupRepository;
@@ -20,7 +20,7 @@ import com.varcal.cheermanager.Tenant.TenantLookupRepository;
  * Facturacion mensual automatica: desde el primer dia habil del mes (Colombia) genera, para cada
  * club activo, la factura de mensualidad de todas las inscripciones activas.
  *
- * Corre TODOS los dias a las 6:00 (hora de Bogota) y es idempotente: InscripcionService no duplica
+ * Corre TODOS los dias a las 6:00 (hora de Bogota) y es idempotente: CobroMensualService no duplica
  * un periodo ya facturado. Asi, si el servidor estuvo caido el primer dia habil, el siguiente dia
  * "se pone al dia" solo. El boton manual de Pagos sigue existiendo para casos puntuales.
  *
@@ -33,13 +33,13 @@ public class FacturacionMensualJob {
     private static final ZoneId BOGOTA = ZoneId.of("America/Bogota");
 
     private final TenantLookupRepository lookup;
-    private final InscripcionService inscripcionService;
+    private final CobroMensualService cobroMensual;
     private final boolean activa;
 
-    public FacturacionMensualJob(TenantLookupRepository lookup, InscripcionService inscripcionService,
+    public FacturacionMensualJob(TenantLookupRepository lookup, CobroMensualService cobroMensual,
             @Value("${app.facturacion.automatica:true}") boolean activa) {
         this.lookup = lookup;
-        this.inscripcionService = inscripcionService;
+        this.cobroMensual = cobroMensual;
         this.activa = activa;
     }
 
@@ -61,7 +61,7 @@ public class FacturacionMensualJob {
         for (Integer clubId : lookup.idsClubesActivos()) {
             try {
                 ResumenGeneracionCobrosDTO r = TenantContext.runAs(clubId, () -> {
-                    return inscripcionService.generarCobrosMensualidad(periodo.toString());
+                    return cobroMensual.generarCobrosMensualidad(periodo.toString());
                 });
                 if (r.getFacturasGeneradas() > 0 || !r.getErrores().isEmpty()) {
                     log.info("Facturacion {} club {}: {} generadas, {} ya facturadas, {} errores",

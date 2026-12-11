@@ -79,8 +79,12 @@ class InscripcionActualizarTest {
         ReflectionTestUtils.setField(service, "inscripcionRepository", Fakes.proxy(InscripcionRepository.class, inscripciones));
         ReflectionTestUtils.setField(service, "planPagoRepository", Fakes.proxy(PlanPagoRepository.class, new Repo()
                 .on("findById", a -> planesDelClub.stream().filter(p -> p.getId().equals(a[0])).findFirst())));
-        ReflectionTestUtils.setField(service, "facturaRepository", Fakes.proxy(FacturaRepository.class, new Repo()
-                .on("findByInscripcionId", a -> List.of())));
+        FacturaRepository facturaRepo = Fakes.proxy(FacturaRepository.class, new Repo()
+                .on("findByInscripcionId", a -> List.of()));
+        ReflectionTestUtils.setField(service, "facturaRepository", facturaRepo);
+        FacturaInscripcionService facturacion = new FacturaInscripcionService();
+        ReflectionTestUtils.setField(facturacion, "facturaRepository", facturaRepo);
+        ReflectionTestUtils.setField(service, "facturaInscripcion", facturacion);
         ReflectionTestUtils.setField(service, "historialPlanesDeportistaService", historial);
     }
 

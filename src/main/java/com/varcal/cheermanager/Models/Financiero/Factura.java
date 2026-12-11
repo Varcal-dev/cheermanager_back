@@ -55,7 +55,7 @@ public class Factura {
 
     // Nuevo. Formato "yyyy-MM". Solo se llena en facturas de MENSUALIDAD:
     // identifica a qué mes corresponde el cobro, para no volver a facturar
-    // el mismo mes dos veces (ver InscripcionService.generarCobrosMensualidad).
+    // el mismo mes dos veces (ver CobroMensualService.generarCobrosMensualidad).
     // Las facturas de inscripción (cobro único) y las manuales quedan null.
     @Column(name = "periodo", length = 7)
     private String periodo;
