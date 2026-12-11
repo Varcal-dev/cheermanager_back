@@ -37,6 +37,21 @@ Antes de migrar prueba en una copia: `ops/probar_esquema.sh`.
 ## Actualizar versión
 `git pull && docker compose up -d --build`. Las migraciones nuevas corren solas. Regla: **nunca edites una migración ya aplicada**; crea V4, V5…
 
+## Antes de correr más de una instancia de la API
+**Hoy se corre UNA sola instancia y así está pensado.** Si algún día quieres dos o más (alta disponibilidad, un hosting que escale solo, despliegues sin corte), primero resuelve esta lista. Ninguna de estas piezas falla con una sola instancia; todas guardan estado en la memoria de cada proceso.
+
+| Pieza | Dónde está | Qué pasa con varias instancias | Qué cambiar antes de escalar |
+|---|---|---|---|
+| **Revocación de tokens** (cerrar sesión y renovar) | `security/TokenBlacklistService` | Se escribe en la base (`tokens_revocados`), pero se **lee solo de memoria** y se carga al arrancar: un cierre de sesión hecho en la instancia A no lo ve la B hasta reiniciarla, y el token sigue valiendo hasta vencer (60 min). **Es la más importante.** | Que cada instancia consulte cada pocos segundos las revocaciones nuevas de la base (hace falta una columna incremental en `tokens_revocados`), sin consultar por cada petición. |
+| **Caché de autorización** (permisos y existencia del usuario, 30 s) | `security/AutorizacionCache` | Cada `olvidar...` invalida solo la caché de **esa** instancia; las demás se enteran al vencer el TTL (hasta 30 s): un usuario desactivado o con un permiso quitado puede seguir entrando ese rato. | Un contador de "versión de autorización" en la base que se incremente en cada invalidación; cada instancia lo mira cada pocos segundos y vacía su caché si cambió. |
+| **Límite de intentos por IP** (login, recuperar y restablecer clave) | `security/LimitadorIntentos`, `RateLimitFilter` | Cada instancia cuenta por separado: el límite efectivo se multiplica por el número de instancias. El bloqueo **por cuenta** (`AuthService`) está en la base y sigue siendo global. | Normalmente nada (es un freno complementario). Si hiciera falta un límite exacto, llevar el contador a la base. |
+| **Tareas programadas** | `FacturacionMensualJob`, `RecordatoriosMoraJob`, `GastosRecurrentesJob` (y la purga de tokens) | El cron corre en **cada** instancia. La facturación mensual no duplica cobros porque hay unicidad por período (V47); los recordatorios de mora y los gastos recurrentes **no los he comprobado**: revísalos antes. | Dejar `FACTURACION_AUTOMATICA=false` en todas menos una, o proteger cada tarea con un bloqueo en la base. |
+
+Otros puntos a tener en cuenta:
+- Los archivos subidos (`uploads`) viven en un volumen local: con varias instancias deben ir a un almacenamiento compartido.
+- Un despliegue en el que la versión vieja y la nueva corren unos segundos a la vez es una versión corta de este mismo problema; con "detener y arrancar" no ocurre.
+- `InvalidacionAutorizacionArquitecturaTest` y las pruebas de aislamiento entre clubes siguen valiendo, pero **no** prueban nada de esto: tendrás que añadir pruebas con dos instancias simuladas.
+
 ## Respaldos y vigilancia
 Todo está descrito en **`docs/GUIA_OPERACION.md`**. Resumen: instala `ops/crontab.ejemplo` (respaldo diario, prueba mensual de restauración y vigilante cada 5 minutos), crea `/etc/cheermanager/ops.env` (permisos 600) con la base y los canales de alerta (`ALERTA_TELEGRAM_*` o `ALERTA_WEBHOOK_URL`) y configura `RCLONE_REMOTE` para copiar los respaldos **fuera del servidor**.
 Restaurar a mano: `ops/restore.sh`. Un respaldo que nunca se restauró no es un respaldo: la prueba mensual lo hace sola.

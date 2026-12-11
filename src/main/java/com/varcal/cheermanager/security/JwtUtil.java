@@ -65,15 +65,15 @@ public class JwtUtil {
         Date expiryDate = new Date(Math.min(now.getTime() + jwtExpirationMs, finSesion));
 
         return Jwts.builder()
-                .subject(email)
-                .issuedAt(now)
-                .expiration(expiryDate)
+                .setSubject(email)
+                .setIssuedAt(now)
+                .setExpiration(expiryDate)
                 .claim("userId", userId)
                 .claim("clubId", clubId)
                 .claim("roles", rol)
                 .claim("permisos", permisos)
                 .claim("sesionInicio", sesionInicio.getTime())
-                .signWith(key, Jwts.SIG.HS256)
+                .signWith(key)
                 .compact();
     }
 
@@ -103,9 +103,9 @@ public class JwtUtil {
             String clubNombre, String superadminEmail, long duracionMs) {
         Date now = new Date();
         return Jwts.builder()
-                .subject(email)
-                .issuedAt(now)
-                .expiration(new Date(now.getTime() + duracionMs))
+                .setSubject(email)
+                .setIssuedAt(now)
+                .setExpiration(new Date(now.getTime() + duracionMs))
                 .claim("userId", userId)
                 .claim("clubId", clubId)
                 .claim("roles", rol)
@@ -113,7 +113,7 @@ public class JwtUtil {
                 .claim("soporte", true)
                 .claim("soporteClub", clubNombre)
                 .claim("soportePor", superadminEmail)
-                .signWith(key, Jwts.SIG.HS256)
+                .signWith(key)
                 .compact();
     }
 
@@ -123,11 +123,11 @@ public class JwtUtil {
     }
 
     public Claims getClaims(String token) {
-        return Jwts.parser()
-                .verifyWith(key)
+        return Jwts.parserBuilder()
+                .setSigningKey(key)
                 .build()
-                .parseSignedClaims(token)
-                .getPayload();
+                .parseClaimsJws(token)
+                .getBody();
     }
 
     public boolean isTokenValid(String token) {
