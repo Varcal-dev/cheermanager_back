@@ -342,6 +342,7 @@ public class PersonaService {
     public Deportista modificarDeportista(Integer id, DeportistaDTO deportistaDTO) {
         return deportistaRepository.findById(id).map(deportista -> {
             Persona persona = deportista.getPersona();
+            exigirVersionVigente(deportista, persona, deportistaDTO);
 
             // Validar documento único si está siendo modificado
             if (deportistaDTO.getNumeroDocumento() != null && !deportistaDTO.getNumeroDocumento().isEmpty()) {
@@ -412,6 +413,19 @@ public class PersonaService {
 
             return deportistaActualizado;
         }).orElseThrow(() -> new RuntimeException("Deportista no encontrado con el ID: " + id));
+    }
+
+    /**
+     * Concurrencia optimista: si el formulario trae las versiones que leyo y ya no coinciden, otro usuario guardo
+     * antes y este guardado pisaria su cambio (estado, nivel, convenio...). Se rechaza con un conflicto (409).
+     * Si el cliente no envia versiones (null) no se exige nada, como antes.
+     */
+    private void exigirVersionVigente(Deportista deportista, Persona persona, DeportistaDTO dto) {
+        boolean deportistaCambio = dto.getVersion() != null && !dto.getVersion().equals(deportista.getVersion());
+        boolean personaCambio = dto.getPersonaVersion() != null && !dto.getPersonaVersion().equals(persona.getVersion());
+        if (deportistaCambio || personaCambio) {
+            throw new org.springframework.orm.ObjectOptimisticLockingFailureException(Deportista.class, deportista.getId());
+        }
     }
 
     // Método para listar todos los deportistas
@@ -485,6 +499,8 @@ public class PersonaService {
             dto.setNivelNombre((String) obj[16]);
             dto.setConvenioId((Integer) obj[17]);
             dto.setConvenioNombre((String) obj[18]);
+            dto.setVersion(obj[19] != null ? ((Number) obj[19]).intValue() : null);
+            dto.setPersonaVersion(obj[20] != null ? ((Number) obj[20]).intValue() : null);
             return dto;
         }).collect(Collectors.toList());
         completarGruposYAcudientes(lista);
@@ -548,6 +564,8 @@ public class PersonaService {
 
             dto.setNivelActualId(deportista.getNivelActualId());
             dto.setConvenioId(deportista.getConvenioId());
+            dto.setVersion(deportista.getVersion());
+            dto.setPersonaVersion(persona.getVersion());
 
             return dto;
         }).collect(Collectors.toList());

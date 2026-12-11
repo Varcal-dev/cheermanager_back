@@ -46,4 +46,10 @@ public class DeportistaDTO {
     @Size(max = 255, message = "El contacto de emergencia no puede superar 255 caracteres")
     private String contactoEmergencia;
     private Integer convenioId;
+    /**
+     * Versiones que el formulario leyo (control de concurrencia optimista). Si llegan y ya no coinciden, otro usuario
+     * guardo antes: el servidor responde 409. Opcionales: un cliente que no las envia se comporta como antes.
+     */
+    private Integer version;
+    private Integer personaVersion;
 }

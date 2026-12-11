@@ -88,6 +88,9 @@ public class DeprotistasController {
         try {
             Deportista deportista = personaService.modificarDeportista(id, deportistaDTO);
             return ResponseEntity.ok(deportista); // Devolver el deportista actualizado
+        } catch (org.springframework.dao.OptimisticLockingFailureException e) {
+            // Otro usuario guardo antes: que llegue al GlobalExceptionHandler como 409, no como 404 de abajo.
+            throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.status(404).body(ErrorPublico.de(e));
         } catch (Exception e) {

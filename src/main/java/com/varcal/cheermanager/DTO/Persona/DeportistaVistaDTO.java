@@ -34,4 +34,7 @@ public class DeportistaVistaDTO {
     private List<String> grupos = new ArrayList<>();
     /** false = no tiene ningun acudiente vinculado. */
     private Boolean tieneAcudiente;
+    /** Versiones de Deportista y Persona (concurrencia optimista): el formulario de edicion las devuelve al guardar. */
+    private Integer version;
+    private Integer personaVersion;
 }

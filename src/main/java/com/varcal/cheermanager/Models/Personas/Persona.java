@@ -44,4 +44,13 @@ public class Persona {
 
     @Column(name = "genero_id")
     private Integer generoId;
+
+    /**
+     * Control de concurrencia optimista: Hibernate lo incrementa en cada UPDATE y lo compara en el WHERE. El formulario
+     * de edicion lo devuelve junto con los datos para detectar que otro usuario guardo primero (409).
+     * Nota: no confundir con campos {@code version} de negocio (p. ej. PeriodoContable).
+     */
+    @Version
+    @Column(name = "version", nullable = false)
+    private Integer version;
 }

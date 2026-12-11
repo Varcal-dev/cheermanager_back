@@ -73,7 +73,15 @@ public class GlobalExceptionHandler {
                 "La operacion viola una restriccion de datos (duplicado o registro en uso)", req);
     }
 
-    @ExceptionHandler({ OptimisticLockingFailureException.class, PessimisticLockingFailureException.class })
+    /** Otro usuario guardo el mismo registro antes (version distinta): reintentar con los mismos datos no sirve. */
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ResponseEntity<Map<String, Object>> edicionObsoleta(Exception ex, HttpServletRequest req) {
+        log.warn("Edicion con version obsoleta en {}", req.getRequestURI());
+        return body(HttpStatus.CONFLICT,
+                "Otro usuario modifico este registro mientras lo editabas. Recarga la pagina y vuelve a intentarlo", req);
+    }
+
+    @ExceptionHandler(PessimisticLockingFailureException.class)
     public ResponseEntity<Map<String, Object>> concurrencia(Exception ex, HttpServletRequest req) {
         log.warn("Conflicto de concurrencia en {}", req.getRequestURI());
         return body(HttpStatus.CONFLICT, "El registro fue modificado por otra operacion; intenta de nuevo", req);
