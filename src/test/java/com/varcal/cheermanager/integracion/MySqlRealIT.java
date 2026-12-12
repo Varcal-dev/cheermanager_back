@@ -1374,6 +1374,74 @@ class MySqlRealIT {
     }
 
     @Test
+    void unCambioDePrecioDeUnPaqueteSoloANuevosCongelaElPrecioDeLosClubesQueLoTienen() {
+        final String sufijo = Long.toString(System.nanoTime(), 36);
+        final Integer planId = planDeLaPrueba("it_" + sufijo, "100000");
+        try {
+            adminPlanes.crearPaquete(planId, new com.varcal.cheermanager.Service.Clubes.AdminPlanesService.PaqueteRequest(
+                    "+10", 10, new BigDecimal("30000"), null, null));
+            final Integer paqueteId = jdbc.queryForObject("SELECT id FROM paquetes_deportistas_saas WHERE plan_id = ?",
+                    Integer.class, planId);
+            final Integer club = clubDeLaPrueba(planId, "it-q-" + sufijo);
+            jdbc.update("INSERT INTO clubes_paquetes_deportistas (club_id, paquete_id, cantidad, fecha_inicio) VALUES (?, ?, 1, "
+                    + "CURRENT_DATE)", club, paqueteId);
+
+            adminPlanes.actualizarPaquete(paqueteId, new com.varcal.cheermanager.Service.Clubes.AdminPlanesService.PaqueteRequest(
+                    null, null, new BigDecimal("45000"), null,
+                    new com.varcal.cheermanager.Service.Clubes.AdminPlanesService.Alcance("NUEVOS", null)));
+
+            assertEquals(0, new BigDecimal("30000").compareTo(jdbc.queryForObject(
+                    "SELECT precio_acordado FROM clubes_paquetes_deportistas WHERE club_id = ?", BigDecimal.class, club)),
+                    "el club que ya tenia el paquete conserva su precio");
+            assertEquals(0, new BigDecimal("45000").compareTo(jdbc.queryForObject(
+                    "SELECT precio_mensual FROM paquetes_deportistas_saas WHERE id = ?", BigDecimal.class, paqueteId)));
+        } finally {
+            jdbc.update("DELETE FROM clubes_paquetes_deportistas WHERE paquete_id IN (SELECT id FROM paquetes_deportistas_saas "
+                    + "WHERE plan_id = ?)", planId);
+            jdbc.update("DELETE FROM paquetes_deportistas_saas WHERE plan_id = ?", planId);
+            limpiarPlanDeLaPrueba(planId);
+        }
+    }
+
+    @Test
+    void lasExcepcionesDeUnClubPrevalecenSobreSuPlanYExigenMotivo() {
+        final String sufijo = Long.toString(System.nanoTime(), 36);
+        final Integer planId = planDeLaPrueba("it_" + sufijo, "100000");
+        try {
+            final Integer club = clubDeLaPrueba(planId, "it-e-" + sufijo);
+            var inicial = adminPlanes.excepciones(club).stream().filter(f -> f.codigo().equals("VIAJES")).findFirst().orElseThrow();
+            assertFalse(inicial.efectiva(), "el plan nuevo no trae la funcion");
+
+            assertThrows(RuntimeException.class, () -> adminPlanes.fijarExcepcion(club, "VIAJES", true, "  "));
+            var conExcepcion = adminPlanes.fijarExcepcion(club, "VIAJES", true, "cortesia de lanzamiento").stream()
+                    .filter(f -> f.codigo().equals("VIAJES")).findFirst().orElseThrow();
+            assertTrue(conExcepcion.efectiva());
+            assertEquals("cortesia de lanzamiento", conExcepcion.motivo());
+
+            var devuelta = adminPlanes.fijarExcepcion(club, "VIAJES", null, null).stream()
+                    .filter(f -> f.codigo().equals("VIAJES")).findFirst().orElseThrow();
+            assertFalse(devuelta.efectiva());
+            assertNull(devuelta.excepcion());
+            assertThrows(RuntimeException.class, () -> adminPlanes.excepciones(1), "el club de la plataforma no tiene excepciones");
+        } finally {
+            jdbc.update("DELETE FROM clubes_caracteristicas WHERE club_id IN (SELECT id FROM clubes WHERE plan_id = ?)", planId);
+            limpiarPlanDeLaPrueba(planId);
+        }
+    }
+
+    @Test
+    void noSePuedeCrearUnPlanConUnCodigoRepetidoNiInvalido() {
+        final String sufijo = Long.toString(System.nanoTime(), 36);
+        final Integer planId = planDeLaPrueba("it_" + sufijo, "100000");
+        try {
+            assertThrows(RuntimeException.class, () -> planDeLaPrueba("it_" + sufijo, "100000"));
+            assertThrows(RuntimeException.class, () -> planDeLaPrueba("Con Espacios", "100000"));
+        } finally {
+            limpiarPlanDeLaPrueba(planId);
+        }
+    }
+
+    @Test
     void unCambioDePrecioATodosNoTocaLoPactadoConUnClub() {
         final String sufijo = Long.toString(System.nanoTime(), 36);
         final Integer planId = planDeLaPrueba("it_" + sufijo, "100000");
