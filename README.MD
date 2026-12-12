@@ -27,17 +27,17 @@ Lo consume el frontend **CheerManager Front** (Next.js), proyecto hermano.
 | Componente | Detalle |
 |---|---|
 | Lenguaje | Java 21 (`pom.xml` y `Dockerfile` alineados) |
-| Framework | Spring Boot 3.4.5 (Web, Data JPA, Security, Validation, AOP, Mail, Actuator), Lombok |
+| Framework | Spring Boot 3.5 (Web, Data JPA, Security, Validation, AOP, Mail, Actuator), Lombok |
 | Base de datos | MySQL 8 |
-| Migraciones | Flyway (`V1`–`V21`, sin `V17`, en `src/main/resources/db/migration`) |
-| Seguridad | Spring Security stateless + JWT (`jjwt` 0.11.5), BCrypt |
+| Migraciones | Flyway (`V1`–`V69`, sin `V17`, en `src/main/resources/db/migration`) |
+| Seguridad | Spring Security stateless + JWT (`jjwt` 0.13) en cookie HttpOnly o `Bearer`, BCrypt |
 | Build | Maven (`mvnw` / `mvnw.cmd`) |
 | Contenedores | `Dockerfile` multi-etapa (Temurin 21, usuario no root, healthcheck) + `docker-compose.yml` (MySQL + API) |
 | Pruebas | JUnit 5, Spring Security Test, H2 y Testcontainers/MySQL real |
-| CI | GitHub Actions (`.github/workflows/ci.yml`) |
+| CI | GitHub Actions (`.github/workflows/ci.yml`); Dependabot semanal (Maven, Actions, Docker) |
 | Puerto | `8081` (variable `PORT`) |
 
-Cifras: ~70 controllers, 369 endpoints, 83 clases en `Models/`, 76 repositorios, 89 clases en `Service/`, 31 clases de prueba.
+Cifras aproximadas: ~107 controllers, ~580 endpoints y ~137 clases de prueba (más `MySqlRealIT` contra MySQL real).
 
 ## Arquitectura
 
@@ -45,13 +45,15 @@ Cifras: ~70 controllers, 369 endpoints, 83 clases en `Models/`, 76 repositorios,
 src/main/java/com/varcal/cheermanager/
 ├── Controller/    # REST por dominio: Auth, Caja, Clubes, Consentimientos, Dashboard, Evaluaciones (+Rutina),
 │                  #   Eventos, Financiero, Funcionalidad, Historiales, Horario_Asistencia, Importacion,
-│                  #   Inventario, Legal, Notificaciones, Org_dep, Persona, Portal
+│                  #   Inventario, Legal, Notificaciones, Org_dep, Persona, Portal, Carnet, Ranking, Reportes,
+│                  #   Tesoreria, Gastos, Contabilidad, Costos
 ├── DTO/           # Request/response, mismo agrupamiento
 ├── Models/        # Entidades JPA (casi todas con club_id / @TenantId) y enums de dominio
 ├── repository/    # Spring Data JPA
 ├── Service/       # Lógica de negocio (+ Evaluaciones/Rutina/Calculadoras, Financiero/FacturacionMensualJob,
 │                  #   Caja/*, Notificaciones/*Sender)
-├── security/      # JwtUtil, JwtTokenFilter, TokenBlacklistService, TokenRevocadoJdbcAlmacen
+├── security/      # JwtUtil, JwtTokenFilter, SesionCookie + SesionCookieFilter, TokenBlacklistService,
+│                  #   TokenRevocadoJdbcAlmacen, AutorizacionCache, RateLimitFilter, ClienteIp
 ├── tenant/        # TenantContext, TenantConfig, TenantIdentifierResolver, ReferenciasClub, TenantLookupRepository
 ├── config/        # SecurityConfig, WebConfig, PermissionInterceptor, DataInitializer,
 │                  #   GlobalExceptionHandler, RequestIdFilter
@@ -59,10 +61,11 @@ src/main/java/com/varcal/cheermanager/
 └── Utils/         # AuthenticatedUserUtil, CalendarioHabil, ClaveTemporal, @RequiresPermission, @SinPermisoEspecifico, ...
 ops/               # backup, restore, backup_uploads, restore_uploads, probar_restauracion, registrar_restauracion_completa, verificar_salud, alertar, probar_esquema, exportar_baseline
 docs/              # GUIA_DESPLIEGUE.md, GUIA_OPERACION.md, GUIA_USUARIO_ADMIN_CLUB.md
-ajustes_claudia/   # Bitácora histórica de decisiones y resúmenes de cambios por módulo
 ```
 
 Orden de capas al construir un módulo: **Model → Repository → DTO → Service → Controller**. Los controllers devuelven DTO, nunca entidades JPA.
+
+Los servicios grandes se han ido partiendo por responsabilidad (sin cambiar rutas): `PersonaService` (personas y ciclo de vida), `DeportistaConsultaService` (listados y perfil), `CuentaAccesoService` (usuarios y claves temporales de personas), `FotoDeportistaService`, `EntrenadorService`, `AsignacionEntrenadorService`, `InscripcionService` (gestión), `InscripcionConsultaService`, `CobroMensualService` y `FacturaInscripcionService`. Antes de nombrar una clase nueva, busca que el nombre no exista en otro paquete.
 
 ## Multi-club (tenant)
 
@@ -78,17 +81,20 @@ Alta de un club: `POST /api/clubes` (solo superadmin) crea el club, los roles pl
 
 ## Seguridad y permisos
 
-- Stateless: JWT en `Authorization: Bearer`, expiración por defecto 60 min, `refresh-token` (revalida al usuario, recalcula permisos y revoca el token anterior).
+- Stateless. **La sesión viaja en una cookie HttpOnly** (`cm_sesion`: `Secure`, `SameSite=Strict`, `Path=/api`) que el back pone en `login`, `refresh-token` y en el acceso de soporte; `SesionCookieFilter` la convierte en `Authorization: Bearer` para el resto de la cadena. El `Bearer` sigue aceptado (clientes que no son navegador y transición). Expiración por defecto 60 min (vida máxima de sesión 12 h); `refresh-token` revalida al usuario, recalcula permisos y revoca el token anterior.
+- **Defensa CSRF:** una escritura autenticada solo por cookie exige un `Origin` incluido en `CORS_ALLOWED_ORIGINS` (si no, `403`); además la cookie es `SameSite=Strict`. Requiere que el front y la API compartan dominio padre.
+- **Modo soporte:** `POST /api/plataforma/clubes/{id}/acceso` crea una sesión de 1 h dentro del club y guarda la sesión de plataforma del superadmin en la cookie `cm_plataforma`; `POST /api/soporte/volver` revoca el token de soporte y la restaura. Queda registro en `log_accesos`.
+- `TOKEN_EN_CUERPO=true` (por defecto, durante la transición) hace que login y refresh devuelvan también el token en el JSON; ponlo en `false` cuando todos los clientes usen la cookie.
 - **Tokens revocados persistentes** (V14): logout y renovación guardan el hash SHA-256 del token en base de datos, así que un reinicio no los revive. Un job horario purga los vencidos.
-- Login por **correo**; bloqueo por intentos fallidos (5 intentos → 15 min por defecto); respuestas indistinguibles entre correo inexistente y clave incorrecta.
+- Login por **correo**; bloqueo por intentos fallidos (5 intentos → 15 min por defecto); respuestas indistinguibles entre correo inexistente y clave incorrecta; límite de intentos por IP (`RateLimitFilter`, `429` con `Retry-After`).
 - Recuperación de clave: `forgot-password` nunca devuelve el token; lo entrega `PasswordResetNotifier` por correo (SMTP) o, sin SMTP, lo escribe en el log (solo desarrollo).
 - Clave temporal: con `restablecer_clave_usuario` se puede generar una; la persona debe cambiarla al entrar (`requiereCambioPassword`).
-- Autorización por **permisos granulares** con `@RequiresPermission("...")` (o `@SinPermisoEspecifico("motivo")`). `PermisosArquitecturaTest` y `PermisosContraMigracionesTest` fallan si un endpoint queda sin declarar o usa un permiso inexistente en las migraciones.
+- Autorización por **permisos granulares** con `@RequiresPermission("...")` (o `@SinPermisoEspecifico("motivo")`). `PermisosArquitecturaTest` y `PermisosContraMigracionesTest` fallan si un endpoint queda sin declarar o usa un permiso inexistente en las migraciones. Los permisos se cachean 30 s por club y usuario (`AutorizacionCache`); `InvalidacionAutorizacionArquitecturaTest` obliga a invalidar la caché en toda escritura de usuarios, roles y permisos.
 - Portal (`acceder_portal`): cada consulta valida que el deportista pertenezca al usuario (propio o a cargo como acudiente).
-- Endurecimiento: CSRF desactivado (sin cookies de sesión), `X-Frame-Options: deny`, `nosniff`, CORS limitado a `CORS_ALLOWED_ORIGINS`, Actuator solo con `health`.
-- Errores: `GlobalExceptionHandler` produce `message` controlado; `server.error.include-*` está en `never`. Cada petición lleva `X-Request-Id`, visible en los logs como `[rid]`.
-- Auditoría: `AuditoriaAspect` registra altas/bajas; `LogAcceso` registra login, logout y bloqueos.
-- Códigos relevantes: `401` sin sesión, `402` suscripción vencida (escrituras), `428` términos legales pendientes (escrituras), `207` registros masivos con fallos parciales.
+- Endurecimiento: `X-Frame-Options: deny`, `nosniff`, CORS limitado a `CORS_ALLOWED_ORIGINS` (con credenciales), Actuator solo con `health`. Validación con Bean Validation en los DTO; los errores públicos pasan por `ErrorPublico`/`GlobalExceptionHandler` (mensajes controlados; `server.error.include-*` en `never`). Cada petición lleva `X-Request-Id`, visible en los logs como `[rid]`.
+- Concurrencia: los servicios que bloquean una fila y luego suman (pagos, gastos, eliminar inscripción) usan `READ_COMMITTED`; probado en `MySqlRealIT`. Varias entidades de persona usan versionado optimista (V67).
+- Auditoría: `AuditoriaAspect` registra altas/bajas; `LogAcceso` registra login, logout, accesos de soporte y bloqueos.
+- Códigos relevantes: `401` sin sesión, `402` suscripción vencida (escrituras), `428` términos legales pendientes (escrituras), `409` conflicto con regla de negocio, `207` registros masivos con fallos parciales.
 
 ## Roles plantilla
 
@@ -96,7 +102,7 @@ Los roles son por club. `RolesPlantilla` los crea al dar de alta un club con los
 
 Permisos reservados a la plataforma: `gestionar_clubes`, `gestionar_catalogos`, `configurar_rubrica`, `administrar_roles`, `administrar_permisos`, `configurar_sistema`, `gestionar_parametros`, `importar_datos`, `exportar_datos`, `ver_dashboard_global`, `ver_logs_sistema`.
 
-Permisos propios del club añadidos por migración: `importar_deportistas`, `exportar_listados` (V13), `ver_caja`, `cerrar_caja`, `reabrir_caja`, `conciliar_pagos` (V15), `gestionar_recordatorios_mora` (V9), `exportar_datos_titular` (V20) y `anonimizar_titular` (V21).
+Permisos propios del club añadidos por migración: `importar_deportistas`, `exportar_listados` (V13), `ver_caja`, `cerrar_caja`, `reabrir_caja`, `conciliar_pagos` (V15), `gestionar_recordatorios_mora` (V9), `exportar_datos_titular` (V20), `anonimizar_titular` (V21), `descargar_paquete_contable` (V58), `ver_costos_margen` (V61) y `superar_cupo_grupo` (V69: añadir deportistas a un grupo lleno; solo el rol Administrador).
 
 ## Suscripción SaaS y bloque legal
 
@@ -152,6 +158,20 @@ Leyenda: ✅ completo · 🟡 completo en el back, con observaciones · ❌ falt
 | 27 | Auditoría y logs de acceso | 🟡 | Hay endpoints de `logs-acceso` sin consumidor en el front. |
 | 28 | Operación: migraciones, respaldos, alertas, despliegue, pruebas | ✅ | Ver [Despliegue y operación](#despliegue-y-operación). |
 
+## Módulos añadidos desde V22
+
+Cada uno tiene su migración, sus controllers y su pantalla en el front:
+
+- **Catálogos y ficha del deportista:** tipos de plan de pago por club (V22–V23), categorías por club (V24), habilidades y evaluación (V25, V42 plantillas), ficha deportiva y tallas (V26), documentos del deportista (V30), lesiones y retorno (V34), versionado optimista (V67).
+- **Ingreso y comunicación:** pedidos de uniforme (V27), solicitudes del titular (V29), comunicados y calendario (V32), pre-registros desde la landing (V33), interesados (V36), visibilidad en `/unete` (V50).
+- **Entrenadores y personal:** certificaciones y horas (V31), asistencia de entrenadores (V43), vínculos del personal (V64) y pago de horas (V65).
+- **Competencias:** rosters (V35), sedes y espacios (V37), viajes (V38), ranking.
+- **Plataforma SaaS:** funciones por plan (V39, V44), paquetes de deportistas (V40), ventanas de plan y prueba (V41), pagos de suscripción con Wompi (V46) e idempotencia de pagos (V48).
+- **Facturación:** facturación electrónica base (V45), unicidad de factura por periodo (V47), cierres de ventas externas (V49).
+- **ERP financiero:** tesorería (cuentas y movimientos, V51; egresos y traslados, V52), terceros y soportes (V53), gastos, obligaciones y pagos (V54), gastos recurrentes y aprobación (V55), conciliación de movimientos (V56), periodos contables y rol Contador (V57), paquete contable (V58), centros de costo (V59–V60), costos y margen (V61), presupuesto mensual (V62), costo de compra del inventario (V63).
+- **Rendimiento:** índices compuestos con `club_id` primero para los historiales y listados grandes (V66).
+- **Grupos:** cupo máximo propio de cada grupo (V68, se pide al crearlo; si no tiene, vale el de la categoría) y permiso para superarlo (V69).
+
 ## Reglas de negocio clave
 
 - **Factura mensual**: se emite el primer día hábil del mes (lunes a viernes, sin festivos de Colombia) y vence a los 10 días; después está **EN MORA**. Estados: `PENDIENTE`, `ABONO_PARCIAL`, `PAGADA`, `EN_MORA`, `ANULADA`.
@@ -162,7 +182,8 @@ Leyenda: ✅ completo · 🟡 completo en el back, con observaciones · ❌ falt
 - **Retiro**: estado «Retirado» con historial; inscripciones activas pasan a inactivas, membresías de grupo se cierran, usuario desactivado; las facturas pendientes quedan en cartera. «Retirado» solo se entra con Retirar y se sale con Reactivar.
 - **Pagos y facturas no se borran**: se anulan con motivo (mínimo 5 caracteres), fecha y usuario. Una factura con pagos confirmados exige anular primero esos pagos.
 - **Caja**: con el día cerrado no se registran, confirman ni anulan pagos «Pagado» de esa fecha; hay que reabrirlo.
-- **Grupos**: elegibilidad por año de nacimiento y cupo máximo de la categoría; quitar de un grupo cierra la membresía, no la borra.
+- **Grupos**: el cupo máximo es **propio de cada grupo** (obligatorio al crearlo; los grupos antiguos usan el de su categoría). Superar el cupo o el rango de año de nacimiento es solo un **aviso**: decide quien tenga permiso (pasarse del cupo exige `superar_cupo_grupo`). Los cruces de horario y los límites de sesiones del plan sí bloquean. Quitar de un grupo cierra la membresía, no la borra.
+- **Planes y descuentos**: un plan de pago en uso (por inscripciones o historiales) no se elimina, se desactiva; las fechas de vigencia de planes y descuentos no admiten un fin anterior al inicio.
 - **Temporadas**: solo una activa por club.
 - **Anular una venta**: motivo obligatorio; devuelve el stock con movimientos de entrada y anula su pago y su factura propia. Las ventas anuladas no cuentan en los dashboards.
 - **Inventario**: el stock solo cambia por movimientos; SKU `RAT-[CAT]-[COD]-[SEQ]`; productos digitales con `requiereControlStock=false`.
@@ -204,7 +225,11 @@ Los secretos **no tienen valor por defecto**: si falta una obligatoria, la app n
 |---|---|---|---|
 | `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` | Sí | — | Conexión a MySQL |
 | `JWT_SECRET` | Sí | — | Mínimo 32 bytes (`openssl rand -base64 64`) |
-| `JWT_EXPIRATION_MS` | No | `3600000` (60 min) | Vigencia del token |
+| `JWT_EXPIRATION_MS` / `JWT_MAX_SESSION_MS` | No | `3600000` (60 min) / `43200000` (12 h) | Vigencia del token y vida máxima absoluta de una sesión |
+| `SESION_COOKIE_SECURE` | No | `true` | `false` solo en desarrollo local con http |
+| `SESION_COOKIE_SAME_SITE` / `SESION_COOKIE_DOMINIO` | No | `Strict` / vacío | Atributos de la cookie de sesión (el dominio vacío = solo el host de la API) |
+| `TOKEN_EN_CUERPO` | No | `true` | Login y refresh devuelven también el token en el JSON (transición); `false` cuando el front use la cookie |
+| `WOMPI_PUBLIC_KEY`, `WOMPI_INTEGRITY_SECRET`, `WOMPI_EVENTS_SECRET`, `WOMPI_REDIRECT_URL` | No | — | Pago de la suscripción en línea (Wompi); sin ellas el club no puede pagar en línea |
 | `CORS_ALLOWED_ORIGINS` | No | `http://localhost:3000` | Orígenes del frontend, separados por coma, sin barra final |
 | `FRONTEND_RESET_URL` | No | `http://localhost:3000/reset-password` | Base del enlace de recuperación |
 | `APP_BOOTSTRAP_ADMIN_USERNAME` / `_EMAIL` / `_PASSWORD` | Para crear el superadmin | `superadmin` / vacío / vacío | Se crea solo si no existe y la clave tiene ≥ 10 caracteres |
@@ -245,7 +270,7 @@ API en `http://localhost:8081`. Con Docker: `cp env.example .env`, completar y `
 ## Base de datos y migraciones
 
 - **Flyway es la fuente de verdad del esquema**; Hibernate solo valida (`ddl-auto=validate`).
-- **Nunca edites una migración ya aplicada**: crea la siguiente (la próxima es `V22`).
+- **Nunca edites una migración ya aplicada**: crea la siguiente (la próxima es `V70`; revisa que el número no esté tomado en otra rama).
 - Una BD preexistente sin historial de Flyway se marca como versión 2 (`baseline-version=2`) y solo aplica `V3` en adelante. Haz respaldo antes.
 - Antes de migrar una base real: `ops/probar_esquema.sh` carga las migraciones en una BD desechable y verifica el aislamiento entre clubes.
 
@@ -272,7 +297,7 @@ API en `http://localhost:8081`. Con Docker: `cp env.example .env`, completar y `
 | V20 | Permiso `exportar_datos_titular` |
 | V21 | Anonimización de titulares |
 
-La numeración salta de V16 a V18 (no existe V17).
+La numeración salta de V16 a V18 (no existe V17). Las migraciones V22–V69 están resumidas en [Módulos añadidos desde V22](#módulos-añadidos-desde-v22); el detalle está en cada archivo.
 
 ## Despliegue y operación
 
@@ -283,7 +308,7 @@ Guías completas en [`docs/GUIA_DESPLIEGUE.md`](docs/GUIA_DESPLIEGUE.md), [`docs
 3. Entrar como `superadmin`, cambiar la clave y crear el primer club con `POST /api/clubes`.
 4. Salud: `GET /actuator/health`. Cada línea de log lleva `[rid]`.
 
-**Procesos programados** (zona `America/Bogota`): `FacturacionMensualJob` diario 6:00 · `RecordatoriosMoraJob` diario 8:00 · purga de tokens revocados cada hora.
+**Procesos programados** (zona `America/Bogota`): facturación mensual diario 6:00 · `GastosRecurrentesJob` diario 6:30 · `RecordatoriosMoraJob` diario 8:00 · purga de tokens revocados cada hora. Todos pensados para **una sola instancia** (ver `docs/GUIA_DESPLIEGUE.md`).
 
 **Scripts de `ops/`:**
 
@@ -304,26 +329,23 @@ Un respaldo que nunca se restauró no es un respaldo: prueba una restauración r
 
 ## Pruebas y CI
 
-| Área | Clases |
-|---|---|
-| Aislamiento entre clubes | `AislamientoEntreClubesTest`, `ReferenciasClubTest` |
-| Permisos | `PermisosArquitecturaTest`, `PermisosContraMigracionesTest` |
-| Autenticación y tokens | `AuthServiceTest`, `TokenBlacklistServiceTest` |
-| Suscripción y roles | `VigenciaSuscripcionTest`, `SuscripcionBajaPlanTest`, `RolesPlantillaTest` |
-| Finanzas | `Factura*Test`, `FacturacionMensualJobTest`, `PagoServiceTest`, `CobroEventoServiceTest`, `CalendarioHabilTest` |
-| Caja y conciliación | `CajaReglasTest`, `ConciliacionMatcherTest`, `ExtractoParseoTest` |
-| Cumplimiento | `ConsentimientoServiceTest`, `AutorizacionPortalServiceTest`, `LegalServiceTest`, `AnonimizacionServiceTest`, `CopiaDatosServiceTest` |
-| Importación y notificaciones | `CsvUtilTest`, `ImportacionParseoTest`, `RecordatorioMoraServiceTest` |
-| Evaluación e inventario | `RubricaValidacionTest`, `EvaluacionReglasTest`, `VentaServiceTest` |
-| MySQL real | `MySqlRealIT` (Testcontainers; corre en `mvn verify` con failsafe; sin Docker se omite en local y el CI exige que se ejecute) |
+Unas 137 clases de prueba, con tres estilos:
 
-**CI** (GitHub Actions): `mvn verify` con Java 21, construcción de la imagen Docker y revisión de `ops/*.sh` con `bash -n` y `shellcheck`.
+- **Unitarias con dobles hechos a mano** (`testsupport/Fakes`, Mockito): reglas de servicios y controllers sin base de datos.
+- **Arquitectura:** `PermisosArquitecturaTest`, `PermisosContraMigracionesTest`, `InvalidacionAutorizacionArquitecturaTest`, pruebas de validación de los DTO y de aislamiento entre clubes (`AislamientoEntreClubesTest`, `ReferenciasClubTest`).
+- **MySQL real:** `MySqlRealIT` (Testcontainers; corre en `mvn verify` con failsafe) cubre concurrencia (pagos simultáneos, cupos, bloqueos), índices y consultas con `club_id`. Sin Docker se omite en local y el CI exige que se ejecute.
+
+Áreas con pruebas de caracterización: cobro mensual y descuentos, pagos, gastos, tesorería, contabilidad, costos, evaluaciones, importación, consentimientos y anonimización, sesión por cookie (`SesionCookieFilterTest`).
+
+**CI** (GitHub Actions): `mvn verify` con Java 21 (el runner está en UTC; la JVM de producción en `America/Bogota`), construcción de la imagen Docker y revisión de `ops/*.sh` con `bash -n`, `shellcheck` y sus pruebas. Dependabot abre PRs semanales (Spring Boot mayor y la imagen de Java se suben a mano). No uses Maven local sin Docker para validar `MySqlRealIT`: deja que el CI lo ejecute.
 
 ## Pendientes conocidos
 
-1. **CRUD de categorías por nivel** para que cada club las personalice.
-2. Unificar tipos `Long`/`Integer` en repositorios (diferido a propósito).
-3. OpenAPI/Swagger y un `CHANGELOG` que consolide `ajustes_claudia/`.
-4. Más pruebas: evaluación de rutinas (cálculo completo), inscripciones y matrícula.
-5. Operación: contratar el SMTP y, si se quiere envío automático por WhatsApp, abrir la cuenta de WhatsApp Business y aprobar la plantilla.
-6. Revisar que `Utils/PasswordHashTest.java` (en `src/main`) no sea código de apoyo olvidado, y la referencia a `FASE4_LEEME.md` en `application.properties` (el archivo no está en el repo).
+1. Escalar a más de una instancia exige resolver estado en memoria (revocación de tokens, caché de autorización, límite de intentos, tareas programadas): ver la tabla de `docs/GUIA_DESPLIEGUE.md`.
+2. Poner `TOKEN_EN_CUERPO=false` cuando todos los clientes usen la cookie, y activar `CONSENTIMIENTOS_EXIGIR_SALUD=true` cuando `/api/consentimientos/pendientes` esté en cero.
+3. Los saldos de factura se calculan en consulta; con miles de facturas conviene un saldo precalculado.
+4. OpenAPI/Swagger y un `CHANGELOG`.
+5. Cuando se quiera un permiso aparte para otras acciones sensibles (hoy `superar_cupo_grupo` ya está separado), seguir el mismo patrón: permiso nuevo + migración + comprobación en el servicio.
+6. Operación: contratar el SMTP y, si se quiere envío automático por WhatsApp, abrir la cuenta de WhatsApp Business y aprobar la plantilla.
+7. Revisar que `Utils/PasswordHashTest.java` (en `src/main`) no sea código de apoyo olvidado, y la referencia a `FASE4_LEEME.md` en `application.properties` (el archivo no está en el repo).
+
