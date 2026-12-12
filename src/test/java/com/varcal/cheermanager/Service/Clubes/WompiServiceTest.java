@@ -48,7 +48,7 @@ class WompiServiceTest {
         @Override
         public Resumen resumen(Integer clubId) {
             return new Resumen(clubId, "Club", "club", true, 2, "start", "Start", precio, "ACTIVA", "ACTIVA", null, null,
-                    5, null, null, null, 0, null, 0);
+                    5, null, null, null, 0, null, 0, precio, null);
         }
 
         @Override

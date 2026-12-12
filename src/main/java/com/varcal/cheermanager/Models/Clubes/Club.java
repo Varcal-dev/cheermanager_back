@@ -61,6 +61,10 @@ public class Club {
     @Column(name = "limite_deportistas")
     private Integer limiteDeportistas;
 
+    /** Precio mensual pactado con este club (V71). Si no es null, prevalece sobre el del plan. */
+    @Column(name = "precio_pactado", precision = 12, scale = 2)
+    private java.math.BigDecimal precioPactado;
+
     @Column(name = "notas_suscripcion", length = 500)
     private String notasSuscripcion;
 
