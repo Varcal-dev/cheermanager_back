@@ -1,5 +1,7 @@
 package com.varcal.cheermanager.Controller.Org_dep;
 
+import com.varcal.cheermanager.Utils.AuthenticatedUserUtil;
+import com.varcal.cheermanager.Service.Auth.AuthService;
 import jakarta.validation.Valid;
 import com.varcal.cheermanager.config.ErrorPublico;
 import com.varcal.cheermanager.Utils.RequiresPermission;
@@ -58,6 +60,14 @@ public class GrupoEntrenamientoController {
 
     @Autowired
     private AsignacionEntrenadorService asignacionService;
+
+    @Autowired
+    private AuthService authService;
+
+    private boolean puedeSuperarCupo() {
+        return authService.tienePermiso(AuthenticatedUserUtil.getCurrentUserId().intValue(),
+                GrupoEntrenamientoService.PERMISO_SUPERAR_CUPO);
+    }
 
     @GetMapping
     @RequiresPermission("ver_grupo")
@@ -199,7 +209,7 @@ public class GrupoEntrenamientoController {
     @RequiresPermission("ver_grupo")
     public ResponseEntity<?> obtenerCandidatos(@PathVariable Integer grupoId) {
         try {
-            CandidatosGrupoResponseDTO candidatos = grupoEntrenamientoService.obtenerCandidatosGrupo(grupoId);
+            CandidatosGrupoResponseDTO candidatos = grupoEntrenamientoService.obtenerCandidatosGrupo(grupoId, puedeSuperarCupo());
             return ResponseEntity.ok(candidatos);
         } catch (RuntimeException e) {
             return ResponseEntity.status(404).body(ErrorPublico.de(e));
@@ -213,7 +223,7 @@ public class GrupoEntrenamientoController {
             @Valid @RequestBody AgregarDeportistaRequest request) {
         try {
             String resultado = grupoEntrenamientoService.agregarDeportistaAGrupo(request.getDeportistaId(), grupoId,
-                    request.getObservaciones(), request.getFechaInicio());
+                    request.getObservaciones(), request.getFechaInicio(), puedeSuperarCupo());
             return ResponseEntity.ok(resultado);
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(ErrorPublico.de(e));

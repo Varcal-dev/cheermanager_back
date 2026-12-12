@@ -104,6 +104,15 @@ public class GrupoEntrenamientoService {
 
     /** fechaInicio: desde cuando esta en el grupo (hoy si no se indica; no puede ser futura). Fija el centro de costo de sus facturas de esa epoca. */
     public String agregarDeportistaAGrupo(Integer deportistaId, Integer grupoId, String observaciones, java.time.LocalDate fechaInicio) {
+        return agregarDeportistaAGrupo(deportistaId, grupoId, observaciones, fechaInicio, true);
+    }
+
+    /**
+     * puedeSuperarCupo: false si quien lo hace no tiene el permiso {@link #PERMISO_SUPERAR_CUPO}; en ese caso un grupo
+     * lleno rechaza el alta. Los llamados internos (sin usuario de por medio) usan la version sin el parametro.
+     */
+    public String agregarDeportistaAGrupo(Integer deportistaId, Integer grupoId, String observaciones, java.time.LocalDate fechaInicio,
+            boolean puedeSuperarCupo) {
         java.time.LocalDate hoy = com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy();
         if (fechaInicio != null && fechaInicio.isAfter(hoy)) {
             throw new RuntimeException("La fecha de inicio en el grupo no puede ser futura");
@@ -133,6 +142,10 @@ public class GrupoEntrenamientoService {
                 categoria != null ? categoria.getAñoNacimientoMin() : null,
                 categoria != null ? categoria.getAñoNacimientoMax() : null,
                 cupoMaximo != null && cupoActual >= cupoMaximo, cupoActual, cupoMaximo);
+        if (!puedeSuperarCupo && cupoMaximo != null && cupoActual >= cupoMaximo) {
+            throw new RuntimeException("El grupo ya alcanzó su cupo máximo (" + cupoActual + "/" + cupoMaximo
+                    + "). Solo un administrador puede añadir deportistas por encima del cupo.");
+        }
 
         DeportistaPerteneceGrupo membresia = new DeportistaPerteneceGrupo();
         membresia.setGrupo(grupo);
@@ -165,6 +178,11 @@ public class GrupoEntrenamientoService {
     // El resultado ya viene separado en elegibles/no-elegibles y con motivo
     // legible, para que el front no tenga que interpretar texto libre.
     public CandidatosGrupoResponseDTO obtenerCandidatosGrupo(Integer grupoId) {
+        return obtenerCandidatosGrupo(grupoId, true);
+    }
+
+    /** puedeSuperarCupo=false: en un grupo lleno nadie queda marcado como "añadible de todos modos". */
+    public CandidatosGrupoResponseDTO obtenerCandidatosGrupo(Integer grupoId, boolean puedeSuperarCupo) {
         GrupoEntrenamiento grupo = grupoEntrenamientoRepository.findById(grupoId)
                 .orElseThrow(() -> new RuntimeException("Grupo no encontrado"));
 
@@ -200,7 +218,7 @@ public class GrupoEntrenamientoService {
             String motivoPlan = motivoPlanYHorarios(contexto, d.getDeportistaId(), grupoId);
             String motivo = motivoCategoria != null ? motivoCategoria : motivoPlan;
             // Cupo y rango de ano son avisos (decide el entrenador/director); cruce de horario y sesiones del plan bloquean.
-            boolean permiteExcepcion = motivoCategoria != null && motivoPlan == null;
+            boolean permiteExcepcion = motivoCategoria != null && motivoPlan == null && (puedeSuperarCupo || !grupoLleno);
 
             CandidatoGrupoDTO dto = new CandidatoGrupoDTO(
                     d.getDeportistaId(),
@@ -409,6 +427,9 @@ public class GrupoEntrenamientoService {
 
         return "Deportista removido del grupo correctamente";
     }
+
+    /** Permiso para añadir deportistas por encima del cupo del grupo (hoy solo el rol Administrador). */
+    public static final String PERMISO_SUPERAR_CUPO = "superar_cupo_grupo";
 
     // Cupo del grupo: el propio (se pide al crearlo) y, si no tiene, el de su categoria. null = sin limite.
     public static Integer cupoMaximoDe(GrupoEntrenamiento grupo) {

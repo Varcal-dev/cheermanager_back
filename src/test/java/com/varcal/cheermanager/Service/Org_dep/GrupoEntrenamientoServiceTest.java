@@ -147,6 +147,34 @@ class GrupoEntrenamientoServiceTest {
     }
 
     @Test
+    void sinElPermisoDeSuperarElCupoUnGrupoLlenoRechazaElAlta() {
+        CategoriaNivel cat = new CategoriaNivel();
+        cat.setCantidadMax(1);
+        grupoA.setCategoriaNivel(cat);
+        when(membresias.findByGrupoIdAndFechaFinIsNull(1)).thenReturn(List.of(new DeportistaPerteneceGrupo()));
+
+        RuntimeException e = assertThrows(RuntimeException.class,
+                () -> servicio.agregarDeportistaAGrupo(10, 1, null, null, false));
+        assertTrue(e.getMessage().contains("(1/1)") && e.getMessage().contains("administrador"), e.getMessage());
+        verify(membresias, never()).save(any(DeportistaPerteneceGrupo.class));
+
+        // con el permiso, el mismo alta pasa (con aviso)
+        String r = servicio.agregarDeportistaAGrupo(10, 1, null, null, true);
+        assertTrue(r.contains("Cupo lleno (1/1)"), r);
+    }
+
+    @Test
+    void sinElPermisoUnGrupoConCupoLibreSeAgregaNormalmente() {
+        CategoriaNivel cat = new CategoriaNivel();
+        cat.setCantidadMax(5);
+        grupoA.setCategoriaNivel(cat);
+        when(membresias.findByGrupoIdAndFechaFinIsNull(1)).thenReturn(List.of(new DeportistaPerteneceGrupo()));
+
+        assertEquals("Deportista agregado correctamente al grupo",
+                servicio.agregarDeportistaAGrupo(10, 1, null, null, false));
+    }
+
+    @Test
     void unDeportistaFueraDelRangoDeAnoSeAgregaConAviso() {
         CategoriaNivel cat = new CategoriaNivel();
         cat.setAñoNacimientoMin(2012);
