@@ -1340,60 +1340,80 @@ class MySqlRealIT {
         return jdbc.queryForObject("SELECT id FROM clubes WHERE slug = ?", Integer.class, slug);
     }
 
+    /** Los clubes de estas pruebas se borran: otra prueba cuenta los clubes de la base compartida. */
+    private void limpiarPlanDeLaPrueba(Integer planId) {
+        jdbc.update("DELETE FROM clubes_caracteristicas_transicion WHERE club_id IN (SELECT id FROM clubes WHERE plan_id = ?)", planId);
+        jdbc.update("DELETE FROM clubes WHERE plan_id = ?", planId);
+        jdbc.update("DELETE FROM planes_caracteristicas WHERE plan_id = ?", planId);
+        jdbc.update("DELETE FROM planes_saas WHERE id = ?", planId);
+    }
+
     @Test
     void unCambioDePrecioPersonalizadoSoloLlegaALosClubesElegidos() {
         final String sufijo = Long.toString(System.nanoTime(), 36);
         final Integer planId = planDeLaPrueba("it_" + sufijo, "100000");
-        final Integer elegido = clubDeLaPrueba(planId, "it-a-" + sufijo);
-        final Integer otro = clubDeLaPrueba(planId, "it-b-" + sufijo);
+        try {
+            final Integer elegido = clubDeLaPrueba(planId, "it-a-" + sufijo);
+            final Integer otro = clubDeLaPrueba(planId, "it-b-" + sufijo);
 
-        adminPlanes.actualizar(planId, new com.varcal.cheermanager.Service.Clubes.AdminPlanesService.PlanRequest(null,
-                null, null, null, new BigDecimal("120000"), null, null, null, null, null,
-                new com.varcal.cheermanager.Service.Clubes.AdminPlanesService.Alcance("PERSONALIZADO", List.of(elegido))));
+            adminPlanes.actualizar(planId, new com.varcal.cheermanager.Service.Clubes.AdminPlanesService.PlanRequest(null,
+                    null, null, null, new BigDecimal("120000"), null, null, null, null, null,
+                    new com.varcal.cheermanager.Service.Clubes.AdminPlanesService.Alcance("PERSONALIZADO", List.of(elegido))));
 
-        assertEquals(0, new BigDecimal("120000").compareTo(suscripcionService.resumen(elegido).precioMensual()));
-        assertEquals(0, new BigDecimal("100000").compareTo(suscripcionService.resumen(otro).precioMensual()),
-                "el club no elegido conserva el precio anterior");
-        assertEquals(0, new BigDecimal("120000").compareTo(suscripcionService.resumen(otro).precioPlan()));
-        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM historial_tarifas WHERE tipo = 'CLUB' AND referencia_id = ? "
-                + "AND campo = 'precio_pactado'", Integer.class, otro));
-        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM historial_tarifas WHERE tipo = 'PLAN' AND referencia_id = ? "
-                + "AND campo = 'precio_mensual' AND alcance = 'PERSONALIZADO'", Integer.class, planId));
+            assertEquals(0, new BigDecimal("120000").compareTo(suscripcionService.resumen(elegido).precioMensual()));
+            assertEquals(0, new BigDecimal("100000").compareTo(suscripcionService.resumen(otro).precioMensual()),
+                    "el club no elegido conserva el precio anterior");
+            assertEquals(0, new BigDecimal("120000").compareTo(suscripcionService.resumen(otro).precioPlan()));
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM historial_tarifas WHERE tipo = 'CLUB' AND referencia_id = ? "
+                    + "AND campo = 'precio_pactado'", Integer.class, otro));
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM historial_tarifas WHERE tipo = 'PLAN' AND referencia_id = ? "
+                    + "AND campo = 'precio_mensual' AND alcance = 'PERSONALIZADO'", Integer.class, planId));
+        } finally {
+            limpiarPlanDeLaPrueba(planId);
+        }
     }
 
     @Test
     void unCambioDePrecioATodosNoTocaLoPactadoConUnClub() {
         final String sufijo = Long.toString(System.nanoTime(), 36);
         final Integer planId = planDeLaPrueba("it_" + sufijo, "100000");
-        final Integer pactado = clubDeLaPrueba(planId, "it-p-" + sufijo);
-        final Integer normal = clubDeLaPrueba(planId, "it-n-" + sufijo);
-        suscripcionService.actualizar(pactado, new com.varcal.cheermanager.Service.Clubes.SuscripcionService.ActualizarRequest(
-                null, null, null, null, null, null, null, null, new BigDecimal("80000"), null));
+        try {
+            final Integer pactado = clubDeLaPrueba(planId, "it-p-" + sufijo);
+            final Integer normal = clubDeLaPrueba(planId, "it-n-" + sufijo);
+            suscripcionService.actualizar(pactado, new com.varcal.cheermanager.Service.Clubes.SuscripcionService.ActualizarRequest(
+                    null, null, null, null, null, null, null, null, new BigDecimal("80000"), null));
 
-        adminPlanes.actualizar(planId, new com.varcal.cheermanager.Service.Clubes.AdminPlanesService.PlanRequest(null,
-                null, null, null, new BigDecimal("130000"), null, null, null, null, null,
-                new com.varcal.cheermanager.Service.Clubes.AdminPlanesService.Alcance("TODOS", null)));
+            adminPlanes.actualizar(planId, new com.varcal.cheermanager.Service.Clubes.AdminPlanesService.PlanRequest(null,
+                    null, null, null, new BigDecimal("130000"), null, null, null, null, null,
+                    new com.varcal.cheermanager.Service.Clubes.AdminPlanesService.Alcance("TODOS", null)));
 
-        assertEquals(0, new BigDecimal("80000").compareTo(suscripcionService.resumen(pactado).precioMensual()));
-        assertEquals(0, new BigDecimal("130000").compareTo(suscripcionService.resumen(normal).precioMensual()));
+            assertEquals(0, new BigDecimal("80000").compareTo(suscripcionService.resumen(pactado).precioMensual()));
+            assertEquals(0, new BigDecimal("130000").compareTo(suscripcionService.resumen(normal).precioMensual()));
+        } finally {
+            limpiarPlanDeLaPrueba(planId);
+        }
     }
 
     @Test
     void quitarUnaFuncionAUnPlanDejaALosClubesEnSoloLecturaYAgregarlaLaLevanta() {
         final String sufijo = Long.toString(System.nanoTime(), 36);
         final Integer planId = planDeLaPrueba("it_" + sufijo, "100000");
-        final Integer club = clubDeLaPrueba(planId, "it-f-" + sufijo);
+        try {
+            final Integer club = clubDeLaPrueba(planId, "it-f-" + sufijo);
 
-        adminPlanes.fijarFuncionDelPlan(planId, "VIAJES", true);
-        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM clubes_caracteristicas_transicion WHERE club_id = ?",
-                Integer.class, club));
+            adminPlanes.fijarFuncionDelPlan(planId, "VIAJES", true);
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM clubes_caracteristicas_transicion WHERE club_id = ?",
+                    Integer.class, club));
 
-        assertEquals(1, adminPlanes.fijarFuncionDelPlan(planId, "VIAJES", false).clubesAfectados());
-        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM clubes_caracteristicas_transicion WHERE club_id = ? "
-                + "AND caracteristica = 'VIAJES'", Integer.class, club));
+            assertEquals(1, adminPlanes.fijarFuncionDelPlan(planId, "VIAJES", false).clubesAfectados());
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM clubes_caracteristicas_transicion WHERE club_id = ? "
+                    + "AND caracteristica = 'VIAJES'", Integer.class, club));
 
-        adminPlanes.fijarFuncionDelPlan(planId, "VIAJES", true);
-        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM clubes_caracteristicas_transicion WHERE club_id = ?",
-                Integer.class, club));
+            adminPlanes.fijarFuncionDelPlan(planId, "VIAJES", true);
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM clubes_caracteristicas_transicion WHERE club_id = ?",
+                    Integer.class, club));
+        } finally {
+            limpiarPlanDeLaPrueba(planId);
+        }
     }
 }

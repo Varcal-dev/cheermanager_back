@@ -50,9 +50,11 @@ public class SuscripcionService {
             String notas, int cupoExtraPaquetes, BigDecimal precioPlan, BigDecimal precioPactado) {
     }
 
-    /** Campos null = sin cambio. sinVencimiento=true borra la fecha; quitarLimite=true vuelve al limite del plan. */
+    /** Campos null = sin cambio. sinVencimiento=true borra la fecha; quitarLimite=true vuelve al limite del plan;
+     *  quitarPrecioPactado=true vuelve al precio del plan. */
     public record ActualizarRequest(Integer planId, String estadoSuscripcion, LocalDate vigenteHasta,
-            Boolean sinVencimiento, Integer diasGracia, Integer limiteDeportistas, Boolean quitarLimite, String notas) {
+            Boolean sinVencimiento, Integer diasGracia, Integer limiteDeportistas, Boolean quitarLimite, String notas,
+            BigDecimal precioPactado, Boolean quitarPrecioPactado) {
     }
 
     public record PagoRequest(BigDecimal monto, Integer meses, String metodo, String referencia, LocalDate fechaPago,
