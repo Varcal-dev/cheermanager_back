@@ -13,4 +13,6 @@ public interface HistorialPlanesDeportistaRepository extends JpaRepository<Histo
     // El "plan vigente" de un deportista es el registro de su historial que
     // todavía no tiene fechaFin (nadie lo cerró aún).
     Optional<HistorialPlanesDeportista> findByDeportistaIdAndFechaFinIsNull(Integer deportistaId);
+
+    boolean existsByPlanPagoId(Integer planPagoId);
 }
