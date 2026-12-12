@@ -65,7 +65,7 @@ public class AuthController {
     private static final Logger log = LoggerFactory.getLogger(AuthController.class);
 
     /** Respuesta con la sesion nueva: cookie HttpOnly y, mientras dure la transicion, tambien el token en el JSON. */
-    private ResponseEntity<?> conSesion(String token, Map<String, Object> extra) {
+    private ResponseEntity<Object> conSesion(String token, Map<String, Object> extra) {
         Date exp = jwtUtil.getClaims(token).getExpiration();
         java.util.LinkedHashMap<String, Object> cuerpo = new java.util.LinkedHashMap<>();
         cuerpo.put("success", true);
@@ -178,7 +178,7 @@ public class AuthController {
                     return conSesion(newToken, Map.of());
                 })
                 .orElseGet(() -> ResponseEntity.status(401)
-                        .body(Map.of("success", false, "message", "Usuario no disponible")));
+                        .<Object>body(Map.of("success", false, "message", "Usuario no disponible")));
     }
 
     /** Siempre responde igual, exista o no el correo, y nunca devuelve el token. */
