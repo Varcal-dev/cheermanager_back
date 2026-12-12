@@ -1,5 +1,8 @@
 package com.varcal.cheermanager.DTO;
 
+import com.varcal.cheermanager.DTO.Financiero.PlanPagoDTO;
+import com.varcal.cheermanager.Models.Financiero.Descuento;
+import java.math.BigDecimal;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -171,5 +174,28 @@ class ValidacionCatalogosEstructuraTest {
         assertTrue(campos(d).isEmpty()); // fechaVencimiento, temporada y plan de mensualidad son opcionales
         d.setEstado(" ");
         assertEquals(Set.of("estado"), campos(d));
+    }
+
+    @Test
+    void descuento_y_plan_rechazan_fecha_fin_anterior_a_la_de_inicio() {
+        Descuento d = new Descuento();
+        d.setNombre("Hermanos");
+        d.setPorcentaje(new BigDecimal("10"));
+        d.setFechaInicio(LocalDate.of(2026, 6, 1));
+        assertTrue(campos(d).isEmpty()); // sin fin = abierto
+        d.setFechaFin(LocalDate.of(2026, 6, 1));
+        assertTrue(campos(d).isEmpty()); // mismo dia vale
+        d.setFechaFin(LocalDate.of(2026, 5, 31));
+        assertEquals(Set.of("rangoFechasValido"), campos(d));
+
+        PlanPagoDTO p = new PlanPagoDTO();
+        p.setNombre("Basico");
+        p.setTipoPlanId(1);
+        p.setValorMensual(new BigDecimal("80000"));
+        p.setFechaVigenciaInicio(LocalDate.of(2026, 6, 1));
+        p.setFechaVigenciaFin(LocalDate.of(2026, 12, 31));
+        assertTrue(campos(p).isEmpty());
+        p.setFechaVigenciaFin(LocalDate.of(2026, 5, 1));
+        assertEquals(Set.of("rangoVigenciaValido"), campos(p));
     }
 }

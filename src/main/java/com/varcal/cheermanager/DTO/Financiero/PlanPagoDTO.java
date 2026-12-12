@@ -1,5 +1,7 @@
 package com.varcal.cheermanager.DTO.Financiero;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -47,5 +49,11 @@ public class PlanPagoDTO {
     @NotNull(message = "La fecha de inicio de vigencia es obligatoria")
     private LocalDate fechaVigenciaInicio;
     private LocalDate fechaVigenciaFin;
+
+    @JsonIgnore
+    @AssertTrue(message = "La fecha fin de vigencia no puede ser anterior a la de inicio")
+    public boolean isRangoVigenciaValido() {
+        return fechaVigenciaInicio == null || fechaVigenciaFin == null || !fechaVigenciaFin.isBefore(fechaVigenciaInicio);
+    }
     private Long deportistasInscritos; // solo lectura, calculado
 }

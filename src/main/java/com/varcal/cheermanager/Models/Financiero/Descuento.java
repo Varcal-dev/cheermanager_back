@@ -1,5 +1,7 @@
 package com.varcal.cheermanager.Models.Financiero;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -50,6 +52,12 @@ public class Descuento {
 
     @Column(name = "fecha_fin")
     private LocalDate fechaFin;
+
+    @JsonIgnore
+    @AssertTrue(message = "La fecha fin no puede ser anterior a la de inicio")
+    public boolean isRangoFechasValido() {
+        return fechaInicio == null || fechaFin == null || !fechaFin.isBefore(fechaInicio);
+    }
 
     @Column(name = "activo", nullable = false)
     private Boolean activo = true;
