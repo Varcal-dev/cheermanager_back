@@ -50,6 +50,7 @@ public class JwtTokenFilter extends OncePerRequestFilter {
     /** Rutas que siguen funcionando con la suscripcion vencida (cerrar sesion, renovar sesion, cambiar clave, avisos). */
     private static final List<String> RUTAS_EXENTAS = List.of(
             "/api/logout", "/api/refresh-token", "/api/change-password", "/api/portal/notificaciones", "/api/legal",
+            "/api/soporte/volver",
             // Un club vencido (solo lectura) tiene que poder pagar su suscripcion (PAG-1).
             "/api/suscripcion/pagar");
 
@@ -59,7 +60,7 @@ public class JwtTokenFilter extends OncePerRequestFilter {
      * escrita de forma rara) queda bloqueado.
      */
     private static final Set<String> PERMITIDAS_CON_CLAVE_PENDIENTE = Set.of(
-            "POST /api/login", "POST /api/logout", "POST /api/refresh-token", "POST /api/change-password",
+            "POST /api/login", "POST /api/logout", "POST /api/refresh-token", "POST /api/change-password", "POST /api/soporte/volver",
             "POST /api/forgot-password", "POST /api/reset-password",
             "GET /api/usuario/me", "GET /api/usuario/permisos", "GET /api/suscripcion", "GET /api/suscripcion/funciones",
             "GET /api/legal/estado");

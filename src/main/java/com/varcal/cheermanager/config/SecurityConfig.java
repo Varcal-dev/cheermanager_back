@@ -22,6 +22,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import com.varcal.cheermanager.security.JwtTokenFilter;
 import com.varcal.cheermanager.security.RateLimitFilter;
+import com.varcal.cheermanager.security.SesionCookieFilter;
 
 @Configuration
 public class SecurityConfig {
@@ -54,11 +55,15 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder();
     }
 
+    private List<String> origenesPermitidos() {
+        return Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim).filter(s -> !s.isEmpty()).toList();
+    }
+
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        List<String> origins = Arrays.stream(allowedOrigins.split(","))
-                .map(String::trim).filter(s -> !s.isEmpty()).toList();
+        List<String> origins = origenesPermitidos();
         configuration.setAllowedOrigins(origins);
         // PATCH faltaba: el frontend lo usa (p. ej. eliminar deportista) y el navegador
         // lo bloqueaba en el preflight.
@@ -74,7 +79,7 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        http.csrf(csrf -> csrf.disable()) // API stateless con Bearer token, sin cookies de sesion
+        http.csrf(csrf -> csrf.disable()) // API stateless: Bearer o cookie HttpOnly (SesionCookieFilter: SameSite=Strict + Origin permitido en escrituras)
                 .cors(cors -> {}) // usa corsConfigurationSource
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .headers(h -> h
@@ -102,7 +107,9 @@ public class SecurityConfig {
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtTokenFilter, UsernamePasswordAuthenticationFilter.class)
                 // Antes del filtro JWT: un atacante limitado no debe llegar ni a validar tokens ni a tocar la BD.
-                .addFilterBefore(rateLimitFilter, JwtTokenFilter.class);
+                .addFilterBefore(rateLimitFilter, JwtTokenFilter.class)
+                // Primero de todos: convierte la cookie de sesion en Authorization para lo que sigue.
+                .addFilterBefore(new SesionCookieFilter(origenesPermitidos()), RateLimitFilter.class);
 
         return http.build();
     }
