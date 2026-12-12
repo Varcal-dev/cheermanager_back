@@ -97,6 +97,10 @@ public interface InscripcionRepository extends JpaRepository<Inscripcion, Intege
 
     // Inscripciones que tienen este plan como su plan de MENSUALIDAD (columna plan_mensualidad_id).
     // countByPlanPagoId... solo mira el plan de inscripción, por eso nunca contaba a los de mensualidad.
+    boolean existsByPlanPagoId(Integer planPagoId);
+
+    boolean existsByPlanMensualidadId(Integer planMensualidadId);
+
     long countByPlanMensualidadIdAndEstado(Integer planMensualidadId, Inscripcion.EstadoInscripcion estado);
 
 }

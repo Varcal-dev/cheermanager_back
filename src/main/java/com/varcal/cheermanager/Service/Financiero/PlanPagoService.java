@@ -12,6 +12,7 @@ import com.varcal.cheermanager.Models.Org_dep.Inscripcion;
 import com.varcal.cheermanager.repository.Financiero.PlanPagoRepository;
 import com.varcal.cheermanager.repository.Financiero.TipoPlanPagoRepository;
 import com.varcal.cheermanager.repository.Org_dep.InscripcionRepository;
+import com.varcal.cheermanager.repository.Historiales.HistorialPlanesDeportistaRepository;
 
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,7 @@ public class PlanPagoService {
     private final PlanPagoRepository planPagoRepository;
     private final TipoPlanPagoRepository tipoPlanPagoRepository;
     private final InscripcionRepository inscripcionRepository;
+    private final HistorialPlanesDeportistaRepository historialPlanesRepository;
 
     public PlanPagoDTO crearPlan(PlanPagoDTO dto) {
         TipoPlanPago tipo = tipoPlanPagoRepository.findById(dto.getTipoPlanId())
@@ -73,6 +75,15 @@ public class PlanPagoService {
     public void eliminarPlan(Integer id) {
         if (!planPagoRepository.existsById(id)) {
             throw new EntityNotFoundException("Plan no encontrado");
+        }
+        // Antes la FK rechazaba el DELETE y salia un 500 generico. Un plan que ya
+        // usan inscripciones (como plan de inscripcion o de mensualidad) o que
+        // figura en el historial de un deportista no se borra: se desactiva.
+        if (inscripcionRepository.existsByPlanPagoId(id)
+                || inscripcionRepository.existsByPlanMensualidadId(id)
+                || historialPlanesRepository.existsByPlanPagoId(id)) {
+            throw new IllegalStateException(
+                    "No se puede eliminar: este plan está en uso por inscripciones o historiales de deportistas. Desactívalo en su lugar.");
         }
         planPagoRepository.deleteById(id);
     }

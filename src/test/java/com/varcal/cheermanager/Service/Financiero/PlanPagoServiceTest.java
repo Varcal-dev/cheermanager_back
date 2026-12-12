@@ -20,6 +20,7 @@ import com.varcal.cheermanager.Models.Financiero.PlanPago;
 import com.varcal.cheermanager.Models.Financiero.TipoPlanPago;
 import com.varcal.cheermanager.Models.Org_dep.Inscripcion;
 import com.varcal.cheermanager.repository.Financiero.PlanPagoRepository;
+import com.varcal.cheermanager.repository.Historiales.HistorialPlanesDeportistaRepository;
 import com.varcal.cheermanager.repository.Financiero.TipoPlanPagoRepository;
 import com.varcal.cheermanager.repository.Org_dep.InscripcionRepository;
 
@@ -31,11 +32,12 @@ class PlanPagoServiceTest {
     PlanPagoRepository planes = mock(PlanPagoRepository.class);
     TipoPlanPagoRepository tipos = mock(TipoPlanPagoRepository.class);
     InscripcionRepository inscripciones = mock(InscripcionRepository.class);
+    HistorialPlanesDeportistaRepository historial = mock(HistorialPlanesDeportistaRepository.class);
     PlanPagoService servicio;
 
     @BeforeEach
     void preparar() {
-        servicio = new PlanPagoService(planes, tipos, inscripciones);
+        servicio = new PlanPagoService(planes, tipos, inscripciones, historial);
         when(planes.save(any(PlanPago.class))).thenAnswer(a -> {
             PlanPago p = a.getArgument(0);
             if (p.getId() == null) p.setId(100);
@@ -137,5 +139,24 @@ class PlanPagoServiceTest {
         when(planes.existsById(7)).thenReturn(true);
         servicio.eliminarPlan(7);
         verify(planes).deleteById(7);
+    }
+
+    @Test
+    void unPlanEnUsoComoInscripcionOMensualidadOEnElHistorialNoSeElimina() {
+        when(planes.existsById(7)).thenReturn(true);
+
+        when(inscripciones.existsByPlanPagoId(7)).thenReturn(true);
+        assertThrows(IllegalStateException.class, () -> servicio.eliminarPlan(7));
+
+        when(inscripciones.existsByPlanPagoId(7)).thenReturn(false);
+        when(inscripciones.existsByPlanMensualidadId(7)).thenReturn(true);
+        assertThrows(IllegalStateException.class, () -> servicio.eliminarPlan(7));
+
+        when(inscripciones.existsByPlanMensualidadId(7)).thenReturn(false);
+        when(historial.existsByPlanPagoId(7)).thenReturn(true);
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> servicio.eliminarPlan(7));
+        assertTrue(e.getMessage().contains("Desactívalo"));
+
+        verify(planes, never()).deleteById(any());
     }
 }
