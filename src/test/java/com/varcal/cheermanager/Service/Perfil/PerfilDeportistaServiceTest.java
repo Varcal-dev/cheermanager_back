@@ -75,46 +75,50 @@ class PerfilDeportistaServiceTest {
     final PerfilDeportistaService service = new PerfilDeportistaService(
             Fakes.proxy(DeportistaRepository.class,
                     new Repo().on("findById", a -> Optional.ofNullable(((Integer) a[0]) == 7 ? deportista : null))),
-            Fakes.proxy(DeportistaPerteneceGrupoRepository.class,
-                    new Repo().on("findByDeportistaIdAndFechaFinIsNull", a -> List.of())),
-            Fakes.proxy(NivelRepository.class, new Repo().on("findById", a -> Optional.empty())),
-            Fakes.proxy(HistorialPlanesDeportistaRepository.class,
-                    new Repo().on("findByDeportistaIdAndFechaFinIsNull", a -> Optional.empty())),
-            Fakes.proxy(PlanPagoRepository.class, new Repo().on("findById", a -> Optional.empty())),
-            Fakes.proxy(DocumentoDeportistaRepository.class,
-                    new Repo().on("findByDeportistaIdOrderByIdDesc", a -> documentos)),
-            Fakes.proxy(AsistenciaRepository.class,
-                    new Repo().on("findByDeportistaIdAndFechaBetweenOrderByFechaDesc", a -> asistencias)),
-            Fakes.proxy(EvaluacionRepository.class,
-                    new Repo().on("findByDeportistaIdOrderByFechaDesc", a -> evaluaciones)),
-            Fakes.proxy(EvaluacionHabilidadRepository.class,
-                    new Repo().on("findByDeportistaIdOrderByFechaAscIdAsc", a -> evalHabilidad)),
-            null, null, null, null) {
+            new PerfilEstadoService(
+                    Fakes.proxy(DeportistaPerteneceGrupoRepository.class,
+                            new Repo().on("findByDeportistaIdAndFechaFinIsNull", a -> List.of())),
+                    Fakes.proxy(NivelRepository.class, new Repo().on("findById", a -> Optional.empty())),
+                    Fakes.proxy(HistorialPlanesDeportistaRepository.class,
+                            new Repo().on("findByDeportistaIdAndFechaFinIsNull", a -> Optional.empty())),
+                    Fakes.proxy(PlanPagoRepository.class, new Repo().on("findById", a -> Optional.empty())),
+                    Fakes.proxy(DocumentoDeportistaRepository.class,
+                            new Repo().on("findByDeportistaIdOrderByIdDesc", a -> documentos)),
+                    null),
+            new PerfilFacturacionService(null, null) {
+                @Override
+                protected List<FacturaResponseDTO> facturasDe(Integer personaId) {
+                    return facturas;
+                }
+
+                @Override
+                protected List<PagoResponseDTO> pagosDe(Integer personaId) {
+                    return pagos;
+                }
+            },
+            new PerfilAsistenciaService(Fakes.proxy(AsistenciaRepository.class,
+                    new Repo().on("findByDeportistaIdAndFechaBetweenOrderByFechaDesc", a -> asistencias))),
+            new PerfilEvolucionService(
+                    Fakes.proxy(EvaluacionRepository.class,
+                            new Repo().on("findByDeportistaIdOrderByFechaDesc", a -> evaluaciones)),
+                    Fakes.proxy(EvaluacionHabilidadRepository.class,
+                            new Repo().on("findByDeportistaIdOrderByFechaAscIdAsc", a -> evalHabilidad)),
+                    null, null) {
+                @Override
+                protected EvaluacionHabilidadService.EstadoDeportista habilidadesDe(Integer deportistaId) {
+                    return new EvaluacionHabilidadService.EstadoDeportista(List.of(),
+                            List.of(new ProgresoNivel("N2", 10, 0, 0), new ProgresoNivel("N1", 10, 10, 10)));
+                }
+
+                @Override
+                protected RankingService.RankingHabilidades rankingHabilidadesAnioActual() {
+                    rankingConsultado = true;
+                    return new RankingService.RankingHabilidades(2026, null, 0, new int[12], filasRanking);
+                }
+            }) {
         @Override
         protected LocalDate hoy() {
             return HOY;
-        }
-
-        @Override
-        protected List<FacturaResponseDTO> facturasDe(Integer personaId) {
-            return facturas;
-        }
-
-        @Override
-        protected List<PagoResponseDTO> pagosDe(Integer personaId) {
-            return pagos;
-        }
-
-        @Override
-        protected EvaluacionHabilidadService.EstadoDeportista habilidadesDe(Integer deportistaId) {
-            return new EvaluacionHabilidadService.EstadoDeportista(List.of(),
-                    List.of(new ProgresoNivel("N2", 10, 0, 0), new ProgresoNivel("N1", 10, 10, 10)));
-        }
-
-        @Override
-        protected RankingService.RankingHabilidades rankingHabilidadesAnioActual() {
-            rankingConsultado = true;
-            return new RankingService.RankingHabilidades(2026, null, 0, new int[12], filasRanking);
         }
     };
 
