@@ -58,7 +58,7 @@ class SuscripcionVentanasTest {
     }
 
     SuscripcionService.ActualizarRequest soloPlan(int planId) {
-        return new SuscripcionService.ActualizarRequest(planId, null, null, null, null, null, null, null);
+        return new SuscripcionService.ActualizarRequest(planId, null, null, null, null, null, null, null, null, null);
     }
 
     @Test
@@ -69,7 +69,7 @@ class SuscripcionVentanasTest {
 
     @Test
     void editarOtrosDatosNoTocaLasVentanas() {
-        servicio(3).actualizar(2, new SuscripcionService.ActualizarRequest(null, null, null, null, null, null, null, "nota"));
+        servicio(3).actualizar(2, new SuscripcionService.ActualizarRequest(null, null, null, null, null, null, null, "nota", null, null));
         assertTrue(llamadas.isEmpty());
     }
 }

@@ -282,6 +282,41 @@ public class FuncionesService {
         olvidar(clubId);
     }
 
+    /**
+     * El superadmin quita una funcion a un plan: los clubes de ese plan (salvo los que tienen una excepcion propia
+     * para esa funcion) entran en la ventana de solo lectura del plan. No borra datos. Devuelve cuantos clubes.
+     */
+    public int alQuitarFuncionDelPlan(int planId, String funcion) {
+        Integer dias = jdbc.queryForObject("SELECT dias_solo_lectura_al_bajar FROM planes_saas WHERE id = ?",
+                Integer.class, planId);
+        java.sql.Date hasta = java.sql.Date.valueOf(SuscripcionService.hoy().plusDays(dias == null ? 30 : dias));
+        List<Integer> clubes = jdbc.queryForList("SELECT id FROM clubes WHERE plan_id = ? AND id <> ? AND id NOT IN "
+                + "(SELECT club_id FROM clubes_caracteristicas WHERE caracteristica = ?)", Integer.class, planId,
+                Club.PLATAFORMA_ID, funcion);
+        for (Integer clubId : clubes) {
+            jdbc.update("INSERT INTO clubes_caracteristicas_transicion (club_id, caracteristica, plan_origen_id, "
+                    + "solo_lectura_hasta) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE solo_lectura_hasta = "
+                    + "VALUES(solo_lectura_hasta), plan_origen_id = VALUES(plan_origen_id)",
+                    clubId, funcion, planId, hasta);
+            olvidar(clubId);
+        }
+        catalogoGuardado = null;
+        return clubes.size();
+    }
+
+    /** El superadmin agrega una funcion a un plan: ninguna ventana de solo lectura de esa funcion queda en sus clubes. */
+    public int alAgregarFuncionAlPlan(int planId, String funcion) {
+        List<Integer> clubes = jdbc.queryForList("SELECT id FROM clubes WHERE plan_id = ? AND id <> ?", Integer.class,
+                planId, Club.PLATAFORMA_ID);
+        for (Integer clubId : clubes) {
+            jdbc.update("DELETE FROM clubes_caracteristicas_transicion WHERE club_id = ? AND caracteristica = ?",
+                    clubId, funcion);
+            olvidar(clubId);
+        }
+        catalogoGuardado = null;
+        return clubes.size();
+    }
+
     /** Para la pantalla del club: funciones perdidas con su estado de hoy (las que el plan actual ya trae no salen). */
     public List<Perdida> perdidasDelClub(int clubId) {
         Habilitadas h = habilitadas(clubId);

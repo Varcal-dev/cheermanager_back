@@ -44,10 +44,10 @@ public class SuscripcionService {
     }
 
     public record Resumen(Integer clubId, String clubNombre, String slug, Boolean clubActivo,
-            Integer planId, String planCodigo, String planNombre, BigDecimal precioMensual,
+            Integer planId, String planCodigo, String planNombre, BigDecimal precioMensual /* el que se cobra: pactado o del plan */,
             String estadoSuscripcion, String vigencia, LocalDate vigenteHasta, Long diasRestantes, Integer diasGracia,
             Integer limiteDeportistas, Integer limiteDelPlan, Integer limiteEfectivo, long deportistasActivos,
-            String notas, int cupoExtraPaquetes) {
+            String notas, int cupoExtraPaquetes, BigDecimal precioPlan, BigDecimal precioPactado) {
     }
 
     /** Campos null = sin cambio. sinVencimiento=true borra la fecha; quitarLimite=true vuelve al limite del plan. */
@@ -65,6 +65,8 @@ public class SuscripcionService {
     private final TenantLookupRepository lookup;
     /** Paquetes de deportistas vigentes (V40). Opcional: sin el, el cupo es solo el del plan o el limite propio. */
     private PaquetesService paquetes;
+    /** Bitacora de tarifas (V71). Opcional, igual que los paquetes. */
+    private HistorialTarifasService historial;
     /** Ventanas de solo lectura al bajar de plan (V41). Opcional, igual que los paquetes. */
     private FuncionesService funciones;
 
@@ -79,6 +81,11 @@ public class SuscripcionService {
     @Autowired(required = false)
     void setPaquetes(PaquetesService paquetes) {
         this.paquetes = paquetes;
+    }
+
+    @Autowired(required = false)
+    void setHistorial(HistorialTarifasService historial) {
+        this.historial = historial;
     }
 
     @Autowired(required = false)
@@ -143,10 +150,19 @@ public class SuscripcionService {
         Integer efectivo = limiteConPaquetes(base, c);
         return new Resumen(c.getId(), c.getNombre(), c.getSlug(), c.getActivo(),
                 plan == null ? null : plan.getId(), plan == null ? null : plan.getCodigo(),
-                plan == null ? null : plan.getNombre(), plan == null ? null : plan.getPrecioMensual(),
+                plan == null ? null : plan.getNombre(), precioEfectivo(c, plan),
                 c.getEstadoSuscripcion() == null ? null : c.getEstadoSuscripcion().name(), vigencia.name(),
                 c.getVigenteHasta(), dias, c.getDiasGracia(), c.getLimiteDeportistas(), delPlan, efectivo,
-                lookup.contarDeportistasActivos(c.getId()), conNotas ? c.getNotasSuscripcion() : null, extra);
+                lookup.contarDeportistasActivos(c.getId()), conNotas ? c.getNotasSuscripcion() : null, extra,
+                plan == null ? null : plan.getPrecioMensual(), c.getPrecioPactado());
+    }
+
+    /** Precio mensual que se le cobra al club: el pactado con el, o si no el de su plan. */
+    static BigDecimal precioEfectivo(Club c, PlanSaas plan) {
+        if (c.getPrecioPactado() != null) {
+            return c.getPrecioPactado();
+        }
+        return plan == null ? null : plan.getPrecioMensual();
     }
 
     // ------------------------------------------------------------------ limites
@@ -227,11 +243,26 @@ public class SuscripcionService {
         if (req.planId() != null || req.limiteDeportistas() != null || Boolean.TRUE.equals(req.quitarLimite())) {
             validarCabenActivos(c);
         }
+        BigDecimal pactadoAntes = c.getPrecioPactado();
+        if (Boolean.TRUE.equals(req.quitarPrecioPactado())) {
+            c.setPrecioPactado(null);
+        } else if (req.precioPactado() != null) {
+            if (req.precioPactado().signum() < 0 || req.precioPactado().scale() > 2) {
+                throw new RuntimeException("El precio pactado debe ser un valor positivo con máximo 2 decimales");
+            }
+            c.setPrecioPactado(req.precioPactado());
+        } else if (req.planId() != null && planAnterior != null && !req.planId().equals(planAnterior)) {
+            c.setPrecioPactado(null); // lo pactado era del plan anterior; para el nuevo se pacta de nuevo
+        }
         if (req.notas() != null) {
             String n = req.notas().trim();
             c.setNotasSuscripcion(n.isEmpty() ? null : n.substring(0, Math.min(n.length(), 500)));
         }
         clubRepository.save(c);
+        if (historial != null && AdminPlanesService.cambio(pactadoAntes, c.getPrecioPactado())) {
+            historial.registrar("CLUB", clubId, c.getNombre(), "precio_pactado", pactadoAntes, c.getPrecioPactado(),
+                    null, "Precio pactado con el club");
+        }
         if (funciones != null && req.planId() != null) {
             // lo que el plan nuevo no trae entra en 30 dias de solo lectura (V41); los datos no se borran
             funciones.alCambiarPlan(clubId, planAnterior, req.planId());

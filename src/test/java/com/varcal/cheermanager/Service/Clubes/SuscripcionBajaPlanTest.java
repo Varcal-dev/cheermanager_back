@@ -58,11 +58,11 @@ class SuscripcionBajaPlanTest {
     }
 
     SuscripcionService.ActualizarRequest soloPlan(int planId) {
-        return new SuscripcionService.ActualizarRequest(planId, null, null, null, null, null, null, null);
+        return new SuscripcionService.ActualizarRequest(planId, null, null, null, null, null, null, null, null, null);
     }
 
     SuscripcionService.ActualizarRequest soloLimite(int limite) {
-        return new SuscripcionService.ActualizarRequest(null, null, null, null, null, limite, null, null);
+        return new SuscripcionService.ActualizarRequest(null, null, null, null, null, limite, null, null, null, null);
     }
 
     @Test
