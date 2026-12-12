@@ -8,7 +8,9 @@ import java.util.Date;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -21,6 +23,7 @@ import com.varcal.cheermanager.Service.Funcionalidad.LogAccesoService;
 import com.varcal.cheermanager.Utils.SinPermisoEspecifico;
 import com.varcal.cheermanager.repository.Auth.UserRepository;
 import com.varcal.cheermanager.security.JwtUtil;
+import com.varcal.cheermanager.security.SesionCookie;
 import com.varcal.cheermanager.security.TokenBlacklistService;
 import com.varcal.cheermanager.repository.Clubes.ClubRepository;
 import com.varcal.cheermanager.Tenant.TenantContext;
@@ -56,7 +59,26 @@ public class AuthController {
     @Autowired
     private ClubRepository clubRepository;
 
+    @Autowired
+    private SesionCookie sesionCookie;
+
     private static final Logger log = LoggerFactory.getLogger(AuthController.class);
+
+    /** Respuesta con la sesion nueva: cookie HttpOnly y, mientras dure la transicion, tambien el token en el JSON. */
+    private ResponseEntity<Object> conSesion(String token, Map<String, Object> extra) {
+        Date exp = jwtUtil.getClaims(token).getExpiration();
+        java.util.LinkedHashMap<String, Object> cuerpo = new java.util.LinkedHashMap<>();
+        cuerpo.put("success", true);
+        if (sesionCookie.tokenEnCuerpo()) {
+            cuerpo.put("token", token);
+        }
+        cuerpo.put("expiraEn", exp.getTime());
+        cuerpo.putAll(extra);
+        long vida = exp.getTime() - System.currentTimeMillis();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, sesionCookie.emitir(SesionCookie.SESION, token, vida))
+                .body(cuerpo);
+    }
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest loginRequest, HttpServletRequest request) {
@@ -92,10 +114,7 @@ public class AuthController {
             }
 
             logAccesoService.registrarAcceso(usuario, email, "LOGIN_EXITOSO", ip, null);
-            return ResponseEntity.ok(Map.of(
-                    "success", true,
-                    "token", result.getToken(),
-                    "requiereCambioPassword", result.isRequiereCambioPassword()));
+            return conSesion(result.getToken(), Map.of("requiereCambioPassword", result.isRequiereCambioPassword()));
         });
     }
 
@@ -121,7 +140,10 @@ public class AuthController {
         } catch (Exception e) {
             // El logout ya ocurrio; un fallo del log de auditoria no lo revierte.
         }
-        return ResponseEntity.ok(Map.of("success", true, "message", "Logout exitoso"));
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, sesionCookie.borrar(SesionCookie.SESION))
+                .header(HttpHeaders.SET_COOKIE, sesionCookie.borrar(SesionCookie.PLATAFORMA))
+                .body(Map.of("success", true, "message", "Logout exitoso"));
     }
 
     @PostMapping("/refresh-token")
@@ -153,10 +175,10 @@ public class AuthController {
                 .map(newToken -> {
                     // El token anterior queda invalidado.
                     tokenBlacklistService.blacklistToken(token, jwtUtil.getClaims(token).getExpiration());
-                    return ResponseEntity.ok(Map.of("success", true, "token", newToken));
+                    return conSesion(newToken, Map.of());
                 })
                 .orElseGet(() -> ResponseEntity.status(401)
-                        .body(Map.of("success", false, "message", "Usuario no disponible")));
+                        .<Object>body(Map.of("success", false, "message", "Usuario no disponible")));
     }
 
     /** Siempre responde igual, exista o no el correo, y nunca devuelve el token. */
@@ -243,6 +265,37 @@ public class AuthController {
             }
         }
         return ResponseEntity.ok(Map.of("success", true, "message", "Contrasena cambiada correctamente"));
+    }
+
+    /**
+     * Sale del modo soporte: revoca el token de soporte y restaura la sesion de plataforma del superadmin (guardada en la
+     * cookie cm_plataforma al entrar). Si no hay sesion de plataforma que restaurar, cierra la sesion.
+     */
+    @PostMapping("/soporte/volver")
+    public ResponseEntity<?> volverDeSoporte(
+            @RequestHeader(value = "Authorization", required = false) String authorizationHeader,
+            @CookieValue(value = SesionCookie.PLATAFORMA, required = false) String plataforma) {
+        String token = bearer(authorizationHeader);
+        if (token == null || tokenBlacklistService.isBlacklisted(token) || !jwtUtil.isTokenValid(token)
+                || !jwtUtil.esTokenSoporte(token)) {
+            return ResponseEntity.status(400).body(Map.of("success", false, "message", "No hay una sesion de soporte activa"));
+        }
+        tokenBlacklistService.blacklistToken(token, jwtUtil.getClaims(token).getExpiration());
+
+        boolean restaurable = plataforma != null && !plataforma.isBlank()
+                && !tokenBlacklistService.isBlacklisted(plataforma) && jwtUtil.isTokenValid(plataforma);
+        if (!restaurable) {
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.SET_COOKIE, sesionCookie.borrar(SesionCookie.SESION))
+                    .header(HttpHeaders.SET_COOKIE, sesionCookie.borrar(SesionCookie.PLATAFORMA))
+                    .body(Map.of("success", true, "restaurada", false));
+        }
+        Date exp = jwtUtil.getClaims(plataforma).getExpiration();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, sesionCookie.emitir(SesionCookie.SESION, plataforma,
+                        exp.getTime() - System.currentTimeMillis()))
+                .header(HttpHeaders.SET_COOKIE, sesionCookie.borrar(SesionCookie.PLATAFORMA))
+                .body(Map.of("success", true, "restaurada", true, "expiraEn", exp.getTime()));
     }
 
     private static String bearer(String header) {
