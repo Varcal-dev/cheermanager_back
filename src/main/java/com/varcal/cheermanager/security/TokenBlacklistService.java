@@ -24,8 +24,8 @@ import jakarta.annotation.PostConstruct;
  * (tabla tokens_revocados, V14) y al arrancar se vuelve a cargar: un reinicio del servidor ya no "resucita" tokens
  * cerrados. Solo se guarda el SHA-256 del token, nunca el token.
  *
- * Limite conocido: con VARIAS instancias del API cada una veria las revocaciones nuevas de las otras solo al
- * reiniciar. El despliegue actual es de una sola instancia; si se escala, la consulta debe ir a la base.
+ * Varias instancias: cada una vuelve a leer las revocaciones de la base cada 30 s (sincronizar), asi que un cierre
+ * de sesion hecho en una instancia vale en las demas en menos de 30 s.
  */
 @Service
 public class TokenBlacklistService {
@@ -106,6 +106,19 @@ public class TokenBlacklistService {
             return false;
         }
         return true;
+    }
+
+    /** Trae las revocaciones hechas por otras instancias. */
+    @Scheduled(fixedDelayString = "PT30S", initialDelayString = "PT30S")
+    public void sincronizar() {
+        if (almacen == null) {
+            return;
+        }
+        try {
+            revocados.putAll(almacen.cargarVigentes(reloj.getAsLong()));
+        } catch (RuntimeException e) {
+            log.error("No se pudieron sincronizar los tokens revocados", e);
+        }
     }
 
     /** Cada hora: olvida los tokens que ya vencieron solos (memoria y base). */

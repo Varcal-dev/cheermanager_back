@@ -1,5 +1,8 @@
 package com.varcal.cheermanager.Service.Notificaciones;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -7,6 +10,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import com.varcal.cheermanager.DTO.Notificaciones.RecordatorioMoraResultadoDTO;
+import com.varcal.cheermanager.Service.JobLock;
 import com.varcal.cheermanager.Service.Clubes.FuncionesService;
 import com.varcal.cheermanager.Tenant.TenantContext;
 import com.varcal.cheermanager.Tenant.TenantLookupRepository;
@@ -16,7 +20,8 @@ import com.varcal.cheermanager.Tenant.TenantLookupRepository;
  * haya activado el envio automatico, avisa de las facturas en mora por los canales que el club marco.
  * La frecuencia por factura y canal (dias_entre_avisos) evita avisar todos los dias lo mismo.
  *
- * Se apaga del todo con RECORDATORIOS_AUTOMATICOS=false. Pensado para UNA sola instancia del backend.
+ * Se apaga del todo con RECORDATORIOS_AUTOMATICOS=false. Con varias instancias, JobLock deja que solo una
+ * ejecute cada dia (si no, los avisos saldrian duplicados).
  */
 @Component
 public class RecordatoriosMoraJob {
@@ -26,14 +31,16 @@ public class RecordatoriosMoraJob {
     private final TenantLookupRepository lookup;
     private final RecordatorioMoraService service;
     private final FuncionesService funciones;
+    private final JobLock lock;
     private final boolean activa;
 
     public RecordatoriosMoraJob(TenantLookupRepository lookup, RecordatorioMoraService service,
-                                FuncionesService funciones,
+                                FuncionesService funciones, JobLock lock,
                                 @Value("${app.recordatorios.automaticos:true}") boolean activa) {
         this.lookup = lookup;
         this.service = service;
         this.funciones = funciones;
+        this.lock = lock;
         this.activa = activa;
     }
 
@@ -41,6 +48,9 @@ public class RecordatoriosMoraJob {
     public void ejecutar() {
         if (!activa) {
             return;
+        }
+        if (!lock.adquirir("RECORDATORIOS_MORA", LocalDate.now(ZoneId.of("America/Bogota")).toString())) {
+            return; // otra instancia ya lo ejecuta hoy
         }
         for (Integer clubId : lookup.idsClubesActivos()) {
             try {

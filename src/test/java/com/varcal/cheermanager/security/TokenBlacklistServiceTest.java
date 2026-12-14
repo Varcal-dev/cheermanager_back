@@ -53,6 +53,21 @@ class TokenBlacklistServiceTest {
     }
 
     @Test
+    void sincronizarVeLasRevocacionesDeOtraInstancia() {
+        AtomicLong reloj = new AtomicLong(1_000);
+        AlmacenFalso bd = new AlmacenFalso();
+        TokenBlacklistService a = new TokenBlacklistService(bd, reloj::get);
+        TokenBlacklistService b = new TokenBlacklistService(bd, reloj::get);
+        a.blacklistToken(TOKEN, new Date(10_000));
+        assertFalse(b.isBlacklisted(TOKEN));
+        b.sincronizar();
+        assertTrue(b.isBlacklisted(TOKEN));
+        bd.fallar = true;
+        b.sincronizar(); // una base caida no rompe nada
+        assertTrue(b.isBlacklisted(TOKEN));
+    }
+
+    @Test
     void nuncaGuardaElTokenEnClaro() {
         AlmacenFalso bd = new AlmacenFalso();
         TokenBlacklistService s = new TokenBlacklistService(bd, () -> 0L);
