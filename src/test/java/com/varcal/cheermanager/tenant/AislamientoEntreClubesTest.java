@@ -205,12 +205,15 @@ class AislamientoEntreClubesTest {
                 .andExpect(jsonPath("$.code").value("CAMBIO_PASSWORD_REQUERIDO"));
         mvc.perform(get("/api/usuario/me").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
 
-        mvc.perform(post("/api/change-password").header("Authorization", "Bearer " + token)
+        String cambio = mvc.perform(post("/api/change-password").header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(Map.of("currentPassword", PASS, "newPassword", "ClavePropia12345"))))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String tokenNuevo = json.readTree(cambio).get("token").asText();
 
-        mvc.perform(get("/api/niveles").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
+        // Cambiar la clave cierra la sesion anterior (S1); la respuesta trae una sesion nueva.
+        mvc.perform(get("/api/niveles").header("Authorization", "Bearer " + token)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/niveles").header("Authorization", "Bearer " + tokenNuevo)).andExpect(status().isOk());
     }
 
     @Test
