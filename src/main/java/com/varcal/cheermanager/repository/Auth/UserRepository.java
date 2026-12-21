@@ -40,6 +40,10 @@ public interface UserRepository extends JpaRepository<Usuario, Long> {
     int registrarIntentoFallido(@Param("id") Integer id, @Param("max") int max,
             @Param("hasta") java.time.LocalDateTime hasta);
 
+    /** Desde cuando valen las sesiones del usuario (ver Usuario.cerrarSesiones). Filtrada por club (JPQL). */
+    @org.springframework.data.jpa.repository.Query("SELECT u.sesionesDesdeMs FROM Usuario u WHERE u.id = :id")
+    Optional<Long> buscarSesionesDesdeMs(@Param("id") Integer id);
+
     /** Usuarios DESACTIVADOS de un club. Nativo por el mismo motivo (el @SQLRestriction los oculta): se filtra el club a mano. */
     @org.springframework.data.jpa.repository.Query(
             value = "SELECT * FROM usuarios WHERE club_id = :clubId AND activo = false", nativeQuery = true)

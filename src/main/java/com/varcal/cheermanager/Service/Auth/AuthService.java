@@ -191,7 +191,9 @@ public class AuthService {
             user.setBloqueadoHasta(null);
             user.setIntentosFallidos(0);
             user.setRequiereCambioPassword(false);
+            user.cerrarSesiones(); // quien tuviera una sesion abierta (p. ej. quien robo la clave) queda fuera
             userRepository.save(user);
+            com.varcal.cheermanager.security.AutorizacionCache.olvidarUsuario(user.getId());
             return new PasswordResetResult(true, null);
         }).orElse(new PasswordResetResult(false, "token_invalid")); // inexistente = expirado (mismo mensaje)
     }
@@ -212,7 +214,9 @@ public class AuthService {
                 }
                 user.setPasswordHash(BCrypt.hashpw(newPassword, BCrypt.gensalt()));
                 user.setRequiereCambioPassword(false);
+                user.cerrarSesiones(); // las demas sesiones se cierran; el controlador entrega una sesion nueva
                 userRepository.save(user);
+                com.varcal.cheermanager.security.AutorizacionCache.olvidarUsuario(user.getId());
                 return new PasswordChangeResult(true, null);
             } catch (IllegalArgumentException e) {
                 return new PasswordChangeResult(false, "invalid_hash");

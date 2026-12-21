@@ -204,6 +204,7 @@ public class UserController {
                 // Si la pone otra persona, el duenno de la cuenta debe cambiarla (cambiar la propia no obliga).
                 if (!esLaCuentaPropia(id)) {
                     usuario.setRequiereCambioPassword(true);
+                    usuario.cerrarSesiones();
                 }
             }
             if (usuarioDTO.getRolId() != null) {
