@@ -1260,6 +1260,47 @@ class MySqlRealIT {
         });
     }
 
+    /** S3: los intentos de clave fallidos en paralelo se cuentan todos y el maximo bloquea la cuenta (contador atomico). */
+    @Test
+    void intentosFallidosEnParaleloSeCuentanTodosYBloquean() throws Exception {
+        final String sufijo = Long.toString(System.nanoTime(), 36);
+        final String email = "it-lock-" + sufijo + "@example.com";
+        final Long usuarioId = TenantContext.runAs(2, () -> {
+            Usuario u = new Usuario();
+            u.setUsername("it-lock-" + sufijo);
+            u.setEmail(email);
+            u.setPasswordHash(org.springframework.security.crypto.bcrypt.BCrypt.hashpw("Correcta12345", org.springframework.security.crypto.bcrypt.BCrypt.gensalt(4)));
+            return Long.valueOf(userRepository.save(u).getId());
+        });
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        try {
+            CountDownLatch salida = new CountDownLatch(1);
+            List<Future<?>> trabajos = new ArrayList<>();
+            for (int i = 0; i < 8; i++) {
+                trabajos.add(pool.submit(() -> {
+                    salida.await();
+                    TenantContext.runAs(2, () -> {
+                        return authService.authenticate(email, "mala-" + Thread.currentThread().getId());
+                    });
+                    return null;
+                }));
+            }
+            salida.countDown();
+            for (Future<?> t : trabajos) {
+                t.get(60, TimeUnit.SECONDS);
+            }
+            Map<String, Object> fila = jdbc.queryForMap(
+                    "SELECT intentos_fallidos, bloqueado FROM usuarios WHERE id = ?", usuarioId);
+            // 8 intentos, maximo 5: los 5 primeros cuentan y bloquean; los demas llegan con la cuenta ya bloqueada.
+            assertEquals(5, ((Number) fila.get("intentos_fallidos")).intValue(), "ningun intento se pierde ni se pasa del maximo");
+            assertTrue(Boolean.TRUE.equals(fila.get("bloqueado")) || "1".equals(String.valueOf(fila.get("bloqueado"))),
+                    "la cuenta debia quedar bloqueada");
+        } finally {
+            pool.shutdownNow();
+            jdbc.update("DELETE FROM usuarios WHERE id = ?", usuarioId);
+        }
+    }
+
     @Test
     void autorizarUnaPeticionRepetidaNoVuelveALaBaseDeDatos() {
         final String sufijo = Long.toString(System.nanoTime(), 36);

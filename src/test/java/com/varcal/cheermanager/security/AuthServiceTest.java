@@ -55,14 +55,24 @@ class AuthServiceTest {
     }
 
     @Test
-    void bloqueaTrasLosIntentosMaximosYNoRevelaEstadoConClaveMala() {
+    void cadaClaveMalaSeAnotaDeFormaAtomicaYNoSeGuardaLaEntidad() {
         when(userRepository.findByEmail("a@b.com")).thenReturn(Optional.of(usuario));
-        for (int i = 0; i < 3; i++) service.authenticate("a@b.com", "mala");
-        assertTrue(usuario.getBloqueado());
-        assertNotNull(usuario.getBloqueadoHasta());
-        // clave mala + cuenta bloqueada => sigue siendo invalid_credentials (sin enumeracion)
+        for (int i = 0; i < 3; i++) {
+            assertEquals("invalid_credentials", service.authenticate("a@b.com", "mala").getErrorCode());
+        }
+        verify(userRepository, times(3)).registrarIntentoFallido(eq(1), eq(3), any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void conLaCuentaBloqueadaNoSeAcumulanIntentosYSoloSeSabeConLaClaveCorrecta() {
+        usuario.setBloqueado(true);
+        usuario.setBloqueadoHasta(LocalDateTime.now().plusMinutes(10));
+        when(userRepository.findByEmail("a@b.com")).thenReturn(Optional.of(usuario));
+        // clave mala + cuenta bloqueada => invalid_credentials y sin contar
         assertEquals("invalid_credentials", service.authenticate("a@b.com", "mala").getErrorCode());
-        // clave correcta + bloqueada => account_locked
+        verify(userRepository, never()).registrarIntentoFallido(any(), anyInt(), any());
+        // clave correcta + bloqueada => account_locked (solo para el log; el controlador responde igual que a una clave mala)
         assertEquals("account_locked", service.authenticate("a@b.com", "Correcta123").getErrorCode());
     }
 

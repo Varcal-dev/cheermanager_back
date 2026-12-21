@@ -64,6 +64,9 @@ public class AuthController {
 
     private static final Logger log = LoggerFactory.getLogger(AuthController.class);
 
+    private static final String MENSAJE_CREDENCIALES = "Correo o contrasena incorrectos. Si fallaste varias veces, "
+            + "la cuenta puede estar bloqueada unos minutos.";
+
     /** Respuesta con la sesion nueva: cookie HttpOnly y, mientras dure la transicion, tambien el token en el JSON. */
     private ResponseEntity<Object> conSesion(String token, Map<String, Object> extra) {
         Date exp = jwtUtil.getClaims(token).getExpiration();
@@ -93,7 +96,7 @@ public class AuthController {
         if (clubId == null) {
             authService.credencialesInvalidasSinClub(loginRequest.getPassword());
             log.warn("Login fallido (correo sin club activo) desde {}", ip);
-            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Correo o contrasena incorrectos"));
+            return ResponseEntity.status(401).body(Map.of("success", false, "message", MENSAJE_CREDENCIALES));
         }
 
         // 2) Todo lo demas corre con el tenant de ese club.
@@ -106,11 +109,9 @@ public class AuthController {
                 String accionLog = "account_locked".equals(code) ? "CUENTA_BLOQUEADA" : "LOGIN_FALLIDO";
                 logAccesoService.registrarAcceso(usuario, email, accionLog, ip, code);
 
-                if ("account_locked".equals(code)) {
-                    return ResponseEntity.status(423).body(Map.of("success", false,
-                            "message", "Cuenta bloqueada temporalmente por multiples intentos fallidos. Intenta mas tarde."));
-                }
-                return ResponseEntity.status(401).body(Map.of("success", false, "message", "Correo o contrasena incorrectos"));
+                // Misma respuesta para clave incorrecta y cuenta bloqueada: si no, quien adivina una clave sabria que
+                // acerto (la unica forma de ver "bloqueada" era acertarla). El motivo real queda en el log de acceso.
+                return ResponseEntity.status(401).body(Map.of("success", false, "message", MENSAJE_CREDENCIALES));
             }
 
             logAccesoService.registrarAcceso(usuario, email, "LOGIN_EXITOSO", ip, null);

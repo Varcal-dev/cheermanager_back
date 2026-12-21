@@ -89,13 +89,9 @@ public class AuthService {
         if (!passwordOk) {
             // Mientras esta bloqueada no se acumulan intentos ni se revela el estado.
             if (!bloqueado) {
-                int intentos = user.getIntentosFallidos() + 1;
-                user.setIntentosFallidos(intentos);
-                if (intentos >= maxLoginAttempts) {
-                    user.setBloqueado(true);
-                    user.setBloqueadoHasta(LocalDateTime.now().plusMinutes(lockDurationMinutes));
-                }
-                userRepository.save(user);
+                // Atomico: con intentos en paralelo cada uno cuenta (antes se leia y escribia el contador y se perdian).
+                userRepository.registrarIntentoFallido(user.getId(), maxLoginAttempts,
+                        LocalDateTime.now().plusMinutes(lockDurationMinutes));
             }
             return LoginResult.fail("invalid_credentials");
         }
