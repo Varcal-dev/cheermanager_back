@@ -35,7 +35,9 @@ import com.varcal.cheermanager.repository.Auth.PermisoRepository;
 @TestPropertySource(properties = {
         "app.bootstrap.admin-username=superadmin",
         "app.bootstrap.admin-email=root@plataforma.test",
-        "app.bootstrap.admin-password=ClaveSuperSegura1" })
+        "app.bootstrap.admin-password=ClaveSuperSegura1",
+        // Esta prueba lee el token del JSON del login; por defecto ya solo viaja en la cookie.
+        "app.seguridad.token-en-cuerpo=true" })
 class AislamientoEntreClubesTest {
 
     private static final String PASS = "ClaveClub12345";

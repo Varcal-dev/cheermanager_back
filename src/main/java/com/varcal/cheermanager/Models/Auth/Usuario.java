@@ -73,6 +73,16 @@ public class Usuario {
     @Column(name = "requiere_cambio_password", nullable = false)
     private Boolean requiereCambioPassword = false;
 
+    /** Los tokens emitidos antes de este instante (ms desde 1970) ya no valen. Se mueve al cambiar o restablecer la clave. */
+    @JsonIgnore
+    @Column(name = "sesiones_desde_ms", nullable = false)
+    private Long sesionesDesdeMs = 0L;
+
+    /** Cierra todas las sesiones abiertas de este usuario (las nuevas, emitidas desde ahora, si valen). */
+    public void cerrarSesiones() {
+        this.sesionesDesdeMs = System.currentTimeMillis();
+    }
+
     @ManyToOne
     @JoinColumn(name = "rol_id")
     private Rol rol;

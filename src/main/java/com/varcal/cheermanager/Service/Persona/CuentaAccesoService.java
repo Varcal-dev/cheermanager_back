@@ -113,6 +113,7 @@ public class CuentaAccesoService {
         String clave = ClaveTemporal.generar();
         u.setPasswordHash(BCrypt.hashpw(clave, BCrypt.gensalt()));
         u.setRequiereCambioPassword(true);
+        u.cerrarSesiones();
         u.setBloqueado(false);
         u.setBloqueadoHasta(null);
         u.setIntentosFallidos(0);

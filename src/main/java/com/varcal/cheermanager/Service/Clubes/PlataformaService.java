@@ -159,6 +159,7 @@ public class PlataformaService {
                     .orElseThrow(() -> new RuntimeException("Usuario no encontrado en este club"));
             u.setPasswordHash(passwordEncoder.encode(clave));
             u.setRequiereCambioPassword(true);
+            u.cerrarSesiones();
             u.setBloqueado(false);
             u.setBloqueadoHasta(null);
             u.setIntentosFallidos(0);

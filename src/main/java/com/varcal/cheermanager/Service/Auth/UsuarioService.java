@@ -151,6 +151,15 @@ public class UsuarioService {
                 () -> permisosSiExiste(usuarioId));
     }
 
+    /** Desde cuando valen las sesiones del usuario (ms desde 1970). Con cache de 30 s, igual que los permisos. */
+    public long sesionesDesdeMs(int usuarioId) {
+        java.util.function.LongSupplier cargar = () -> userRepository.buscarSesionesDesdeMs(usuarioId).orElse(0L);
+        if (!com.varcal.cheermanager.Tenant.TenantContext.isSet()) {
+            return cargar.getAsLong();
+        }
+        return AutorizacionCache.sesionesDesdeMs(com.varcal.cheermanager.Tenant.TenantContext.get(), usuarioId, cargar);
+    }
+
     /**
      * true si el usuario aun debe cambiar su clave (temporal o asignada por un administrador). Se consulta en CADA
      * peticion; el cache solo recuerda a quienes estan al dia (ver {@link AutorizacionCache#debeCambiarClave}).
