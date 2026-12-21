@@ -191,6 +191,14 @@ public class JwtTokenFilter extends OncePerRequestFilter {
             return null;
         }
 
+        // Sesiones cerradas (cambio o restablecimiento de clave): el token es anterior al cierre. La fecha de emision del
+        // token va en segundos, asi que se compara a segundos: un token emitido en el mismo segundo del cambio SI vale.
+        long desde = usuarioService.sesionesDesdeMs(id.intValue());
+        if (desde > 0 && claims.getIssuedAt() != null && claims.getIssuedAt().getTime() < (desde / 1000) * 1000) {
+            TenantContext.clear();
+            return null;
+        }
+
         String email = claims.getSubject();
         @SuppressWarnings("unchecked")
         List<String> permisos = (List<String>) claims.get("permisos");

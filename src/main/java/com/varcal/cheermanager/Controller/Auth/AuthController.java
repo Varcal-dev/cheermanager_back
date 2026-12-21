@@ -169,6 +169,10 @@ public class AuthController {
                     "message", "La sesion supero el tiempo maximo permitido: inicia sesion de nuevo"));
         }
 
+        // Sin club en contexto = el filtro no dio por buena la sesion (usuario inactivo o sesiones cerradas por cambio de clave).
+        if (!TenantContext.isSet()) {
+            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Token invalido o expirado"));
+        }
         Long userId = jwtUtil.getUserId(token);
         // Se re-valida al usuario y se recalculan sus permisos (antes se copiaban los del token viejo).
         return authService.refrescarToken(userId, jwtUtil.getSesionInicio(token))
@@ -264,7 +268,15 @@ public class AuthController {
                     return ResponseEntity.status(500).body(Map.of("success", false, "message", "Error al cambiar contrasena"));
             }
         }
-        return ResponseEntity.ok(Map.of("success", true, "message", "Contrasena cambiada correctamente"));
+        // Las demas sesiones de este usuario se cerraron al cambiar la clave: esta se renueva con una sesion nueva.
+        Date sesionInicio = new Date();
+        return authService.refrescarToken(jwtUtil.getUserId(token), sesionInicio)
+                .map(nuevo -> {
+                    tokenBlacklistService.blacklistToken(token, jwtUtil.getClaims(token).getExpiration());
+                    return conSesion(nuevo, Map.of("message", "Contrasena cambiada correctamente"));
+                })
+                .orElseGet(() -> ResponseEntity.ok().<Object>body(
+                        Map.of("success", true, "message", "Contrasena cambiada correctamente")));
     }
 
     /**

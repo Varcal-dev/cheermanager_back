@@ -38,6 +38,7 @@ public final class AutorizacionCache {
 
     private static volatile CacheTtl<Clave, Set<String>> usuarios = nuevo();
     private static volatile CacheTtl<Clave, Boolean> clavesAlDia = nuevo();
+    private static volatile CacheTtl<Clave, Long> sesionesDesde = nuevo();
 
     private AutorizacionCache() {
     }
@@ -63,6 +64,11 @@ public final class AutorizacionCache {
         // Null = pendiente: CacheTtl no guarda los null.
         return clavesAlDia.obtener(new Clave(clubId, usuarioId),
                 () -> cargar.getAsBoolean() ? null : Boolean.TRUE) == null;
+    }
+
+    /** Desde cuando valen las sesiones del usuario (ms desde 1970; 0 = todas). */
+    public static long sesionesDesdeMs(int clubId, int usuarioId, java.util.function.LongSupplier cargar) {
+        return sesionesDesde.obtener(new Clave(clubId, usuarioId), () -> cargar.getAsLong());
     }
 
     /** El usuario cambio (rol, roles, activo/inactivo, eliminado, clave asignada por un administrador...). */
@@ -94,6 +100,7 @@ public final class AutorizacionCache {
         accionYRepetirTrasCommit(() -> {
             usuarios.invalidarTodo();
             clavesAlDia.invalidarTodo();
+            sesionesDesde.invalidarTodo();
         });
     }
 
@@ -101,6 +108,7 @@ public final class AutorizacionCache {
         accionYRepetirTrasCommit(() -> {
             usuarios.invalidarSi(criterio);
             clavesAlDia.invalidarSi(criterio);
+            sesionesDesde.invalidarSi(criterio);
         });
     }
 
@@ -108,6 +116,7 @@ public final class AutorizacionCache {
     static void reiniciar() {
         usuarios = nuevo();
         clavesAlDia = nuevo();
+        sesionesDesde = nuevo();
     }
 
     static int tamano() {

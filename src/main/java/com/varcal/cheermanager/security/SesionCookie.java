@@ -31,7 +31,7 @@ public class SesionCookie {
             @Value("${app.seguridad.cookie.secure:true}") boolean secure,
             @Value("${app.seguridad.cookie.same-site:Strict}") String sameSite,
             @Value("${app.seguridad.cookie.dominio:}") String dominio,
-            @Value("${app.seguridad.token-en-cuerpo:true}") boolean tokenEnCuerpo) {
+            @Value("${app.seguridad.token-en-cuerpo:false}") boolean tokenEnCuerpo) {
         this.secure = secure;
         this.sameSite = sameSite;
         this.dominio = dominio == null ? "" : dominio.trim();

@@ -27,8 +27,6 @@ class InvalidacionAutorizacionArquitecturaTest {
     private static final Map<String, String> EXCEPCIONES = Map.ofEntries(
             Map.entry("AuthService#authenticate", "solo contadores de intentos y ultimo acceso"),
             Map.entry("AuthService#forgotPassword", "solo el token de recuperacion de clave"),
-            Map.entry("AuthService#resetPassword", "clave, marca y desbloqueo: 'clave pendiente' nunca se guarda"),
-            Map.entry("AuthService#changePassword", "clave y marca: 'clave pendiente' nunca se guarda"),
             Map.entry("ClubService#sembrar", "club nuevo: aun no hay entradas de ese club en el cache"),
             Map.entry("ClubService#nuevoRol", "club nuevo: aun no hay entradas de ese club en el cache"),
             Map.entry("PlataformaService#crearUsuario", "usuario nuevo: los usuarios inexistentes nunca se guardan"),

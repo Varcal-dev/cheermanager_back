@@ -35,7 +35,9 @@ import com.varcal.cheermanager.repository.Auth.PermisoRepository;
 @TestPropertySource(properties = {
         "app.bootstrap.admin-username=superadmin",
         "app.bootstrap.admin-email=root@plataforma.test",
-        "app.bootstrap.admin-password=ClaveSuperSegura1" })
+        "app.bootstrap.admin-password=ClaveSuperSegura1",
+        // Esta prueba lee el token del JSON del login; por defecto ya solo viaja en la cookie.
+        "app.seguridad.token-en-cuerpo=true" })
 class AislamientoEntreClubesTest {
 
     private static final String PASS = "ClaveClub12345";
@@ -203,12 +205,15 @@ class AislamientoEntreClubesTest {
                 .andExpect(jsonPath("$.code").value("CAMBIO_PASSWORD_REQUERIDO"));
         mvc.perform(get("/api/usuario/me").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
 
-        mvc.perform(post("/api/change-password").header("Authorization", "Bearer " + token)
+        String cambio = mvc.perform(post("/api/change-password").header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(Map.of("currentPassword", PASS, "newPassword", "ClavePropia12345"))))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String tokenNuevo = json.readTree(cambio).get("token").asText();
 
-        mvc.perform(get("/api/niveles").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
+        // Cambiar la clave cierra la sesion anterior (S1); la respuesta trae una sesion nueva.
+        mvc.perform(get("/api/niveles").header("Authorization", "Bearer " + token)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/niveles").header("Authorization", "Bearer " + tokenNuevo)).andExpect(status().isOk());
     }
 
     @Test
