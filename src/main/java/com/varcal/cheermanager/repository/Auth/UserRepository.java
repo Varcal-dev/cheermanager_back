@@ -25,6 +25,21 @@ public interface UserRepository extends JpaRepository<Usuario, Long> {
     @org.springframework.data.jpa.repository.Query("SELECT u.requiereCambioPassword FROM Usuario u WHERE u.id = :id")
     Optional<Boolean> buscarRequiereCambioPassword(@Param("id") Integer id);
 
+    /**
+     * Anota UN intento de clave fallido de forma ATOMICA (una sola sentencia): con peticiones en paralelo cada intento
+     * cuenta, y el que llega al maximo bloquea la cuenta hasta {@code hasta}. Orden de los SET importa en MySQL: se
+     * evaluan de izquierda a derecha, asi que el bloqueo se decide con el contador ANTES de sumarle este intento.
+     * Solo cuenta si la cuenta no esta ya bloqueada. Filtrada por club (JPQL).
+     */
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
+    @org.springframework.data.jpa.repository.Query("UPDATE Usuario u SET "
+            + "u.bloqueado = CASE WHEN u.intentosFallidos + 1 >= :max THEN true ELSE u.bloqueado END, "
+            + "u.bloqueadoHasta = CASE WHEN u.intentosFallidos + 1 >= :max THEN :hasta ELSE u.bloqueadoHasta END, "
+            + "u.intentosFallidos = u.intentosFallidos + 1 "
+            + "WHERE u.id = :id AND u.bloqueado = false")
+    int registrarIntentoFallido(@Param("id") Integer id, @Param("max") int max,
+            @Param("hasta") java.time.LocalDateTime hasta);
+
     /** Usuarios DESACTIVADOS de un club. Nativo por el mismo motivo (el @SQLRestriction los oculta): se filtra el club a mano. */
     @org.springframework.data.jpa.repository.Query(
             value = "SELECT * FROM usuarios WHERE club_id = :clubId AND activo = false", nativeQuery = true)
