@@ -57,6 +57,7 @@ public class AuditoriaService {
             a.setValoresAnteriores(valoresAnteriores);
             a.setNuevosValores(nuevosValores);
             a.setIpUsuario(obtenerIpActual());
+            a.setSoportePor(obtenerSoportePorActual());
             a.setFecha(LocalDateTime.now());
             auditoriaRepository.save(a);
         } catch (Exception e) {
@@ -97,6 +98,20 @@ public class AuditoriaService {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** Si la sesion actual es de soporte, el correo del superadmin que la abrio (el usuario auditado es el administrador del club). */
+    private String obtenerSoportePorActual() {
+        try {
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            if (auth != null && auth.getDetails() instanceof Map<?, ?> details
+                    && details.get("soportePor") instanceof String por && !por.isBlank()) {
+                return por.length() > 255 ? por.substring(0, 255) : por;
+            }
+        } catch (Exception e) {
+            // best-effort
+        }
+        return null;
     }
 
     private String obtenerIpActual() {
@@ -166,6 +181,7 @@ public class AuditoriaService {
         dto.setNuevosValores(a.getNuevosValores());
         dto.setFecha(a.getFecha());
         dto.setIpUsuario(a.getIpUsuario());
+        dto.setSoportePor(a.getSoportePor());
         if (a.getUsuario() != null) {
             dto.setUsuarioId(a.getUsuario().getId());
             dto.setUsuarioUsername(a.getUsuario().getUsername());

@@ -66,4 +66,8 @@ public class Auditoria {
 
     @Column(name = "ip_usuario", length = 45)
     private String ipUsuario;
+
+    /** Correo del superadmin de la plataforma si el cambio se hizo desde una sesion de soporte; null si fue el propio usuario. */
+    @Column(name = "soporte_por", length = 255)
+    private String soportePor;
 }

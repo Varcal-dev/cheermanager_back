@@ -209,12 +209,18 @@ public class JwtTokenFilter extends OncePerRequestFilter {
         User userDetails = new User(email, "", authorities);
         UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(userDetails, token, authorities);
         boolean soporte = jwtUtil.esTokenSoporte(token);
-        authToken.setDetails(Map.of(
-                "userId", id,
-                "clubId", clubId,
-                "token", token,
-                "soporte", soporte,
-                "requestDetails", new WebAuthenticationDetailsSource().buildDetails(request)));
+        java.util.Map<String, Object> detalles = new java.util.HashMap<>();
+        detalles.put("userId", id);
+        detalles.put("clubId", clubId);
+        detalles.put("token", token);
+        detalles.put("soporte", soporte);
+        if (soporte) {
+            // Quien de la plataforma esta detras de esta sesion: la auditoria lo anota en cada cambio.
+            Object por = claims.get("soportePor");
+            if (por instanceof String s && !s.isBlank()) detalles.put("soportePor", s);
+        }
+        detalles.put("requestDetails", new WebAuthenticationDetailsSource().buildDetails(request));
+        authToken.setDetails(detalles);
         SecurityContextHolder.getContext().setAuthentication(authToken);
         return new Sesion(id.intValue(), soloLectura, soporte);
     }
