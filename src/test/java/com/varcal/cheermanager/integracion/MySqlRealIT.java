@@ -1293,7 +1293,8 @@ class MySqlRealIT {
                     "SELECT intentos_fallidos, bloqueado FROM usuarios WHERE id = ?", usuarioId);
             // 8 intentos, maximo 5: los 5 primeros cuentan y bloquean; los demas llegan con la cuenta ya bloqueada.
             assertEquals(5, ((Number) fila.get("intentos_fallidos")).intValue(), "ningun intento se pierde ni se pasa del maximo");
-            assertTrue(((Number) fila.get("bloqueado")).intValue() == 1, "la cuenta debia quedar bloqueada");
+            assertTrue(Boolean.TRUE.equals(fila.get("bloqueado")) || "1".equals(String.valueOf(fila.get("bloqueado"))),
+                    "la cuenta debia quedar bloqueada");
         } finally {
             pool.shutdownNow();
             jdbc.update("DELETE FROM usuarios WHERE id = ?", usuarioId);
