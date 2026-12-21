@@ -68,10 +68,19 @@ class UserControllerClaveAsignadaTest {
         assertTrue(editar(OTRO, "ClaveNueva123").getRequiereCambioPassword());
     }
 
+    /** La propia clave (y el propio correo) se cambian en el perfil / cambiar contrasena, donde piden la clave actual. */
     @Test
-    void cambiarLaPropiaClaveNoObliga() {
+    void laPropiaClaveNoSeCambiaPorElFormularioDeAdministracion() {
         sesion(ADMIN, false);
-        assertFalse(editar(ADMIN, "ClaveNueva123").getRequiereCambioPassword());
+        Usuario u = new Usuario();
+        u.setId(ADMIN);
+        when(userRepository.findById((long) ADMIN)).thenReturn(Optional.of(u));
+        UsuarioDTO dto = new UsuarioDTO();
+        dto.setUsername("ana");
+        dto.setEmail("ana@club.test");
+        dto.setPassword("ClaveNueva123");
+        assertEquals(403, controller.actualizarUsuario(ADMIN, dto).getStatusCode().value());
+        verify(userRepository, never()).save(any());
     }
 
     /** En soporte el token es del administrador del club, pero quien escribe la clave es el superadmin. */
