@@ -146,7 +146,11 @@ public class PortalService {
 
     /** Devuelve el deportista SOLO si es del usuario autenticado; si no, el mismo error que si no existiera. */
     private Deportista propio(Integer deportistaId) {
-        return misDeportistas(usuario()).stream().filter(d -> d.getId().equals(deportistaId)).findFirst()
+        return propio(deportistaId, usuario());
+    }
+
+    private Deportista propio(Integer deportistaId, Usuario u) {
+        return misDeportistas(u).stream().filter(d -> d.getId().equals(deportistaId)).findFirst()
                 .orElseThrow(() -> new RuntimeException("Deportista no encontrado"));
     }
 
@@ -194,14 +198,41 @@ public class PortalService {
 
     // ---------- Datos del deportista (solo lectura) ----------
 
+    /**
+     * La facturacion la ve el acudiente y el deportista mayor de edad (misma regla del resumen). Un menor que entra
+     * con su propia cuenta recibe la lista vacia; el resumen ya le explica por que.
+     */
+    private boolean puedeVerFacturacion(Usuario u, Deportista d) {
+        boolean esAcudiente = acudienteRepository.findByUsuarioId(u.getId())
+                .map(a -> vinculoRepository.deportistasDeAcudiente(a.getId()).stream()
+                        .anyMatch(x -> x.getId().equals(d.getId())))
+                .orElse(false);
+        return com.varcal.cheermanager.Service.Perfil.PerfilDeportistaService.puedeVerFacturacion(esAcudiente,
+                d.getPersona().getFechaNacimiento(), com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy());
+    }
+
     public List<FacturaResponseDTO> facturas(Integer deportistaId) {
-        return facturaService.listarPorPersona(propio(deportistaId).getPersona().getId());
+        Usuario u = usuario();
+        Deportista d = propio(deportistaId, u);
+        if (!puedeVerFacturacion(u, d)) {
+            return List.of();
+        }
+        List<FacturaResponseDTO> facturas = facturaService.listarPorPersona(d.getPersona().getId());
+        // El motivo de una anulacion es nota interna del club.
+        facturas.forEach(f -> f.setMotivoAnulacion(null));
+        return facturas;
     }
 
     public List<PagoResponseDTO> pagos(Integer deportistaId) {
-        List<PagoResponseDTO> pagos = pagoService.listarPorPersona(propio(deportistaId).getPersona().getId());
-        // Referencia bancaria y conciliacion son control interno del club: el portal no las recibe.
+        Usuario u = usuario();
+        Deportista d = propio(deportistaId, u);
+        if (!puedeVerFacturacion(u, d)) {
+            return List.of();
+        }
+        List<PagoResponseDTO> pagos = pagoService.listarPorPersona(d.getPersona().getId());
+        // Referencia bancaria, conciliacion y motivos de anulacion son control interno del club: el portal no los recibe.
         pagos.forEach(p -> {
+            p.setMotivoAnulacion(null);
             p.setReferencia(null);
             p.setConciliado(false);
             p.setConciliadoEn(null);
