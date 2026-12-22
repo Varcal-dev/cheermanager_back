@@ -26,4 +26,7 @@ public class ActualizarPerfilDTO {
     @PastOrPresent(message = "La fecha de nacimiento no puede ser futura")
     private LocalDate fechaNacimiento;
     private Integer generoId;
+    /** Clave actual: obligatoria para cambiar el correo (con el correo se recupera la cuenta, asi que no basta con tener la sesion abierta). */
+    @Size(max = 72, message = "La contraseña no puede superar 72 caracteres")
+    private String passwordActual;
 }

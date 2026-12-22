@@ -195,6 +195,15 @@ public class UserController {
             // (si no, bastaria "modificar_usuario" para ponerle una clave nueva al Administrador y entrar como el).
             jerarquia.exigirPuedeGestionar(usuario);
 
+            // Correo y clave de la PROPIA cuenta se cambian en "Mi perfil" / "Cambiar contraseña", donde piden la clave actual.
+            // (Con soporte la cuenta propia no cuenta como propia: ver esLaCuentaPropia; sus cambios quedan en la auditoria.)
+            if (esLaCuentaPropia(id)) {
+                boolean cambiaCorreo = usuarioDTO.getEmail() != null && !usuarioDTO.getEmail().equalsIgnoreCase(usuario.getEmail());
+                boolean cambiaClave = usuarioDTO.getPassword() != null && !usuarioDTO.getPassword().isEmpty();
+                if (cambiaCorreo || cambiaClave) {
+                    return ResponseEntity.status(403).body("Tu correo y tu contraseña se cambian desde tu perfil, pidiendo la contraseña actual");
+                }
+            }
             // Actualizar los datos del usuario
             usuario.setUsername(usuarioDTO.getUsername());
             usuario.setEmail(usuarioDTO.getEmail());
@@ -341,6 +350,12 @@ public class UserController {
 
         // Email: solo se valida/actualiza si viene y es distinto al actual.
         if (dto.getEmail() != null && !dto.getEmail().isBlank() && !dto.getEmail().equalsIgnoreCase(usuario.getEmail())) {
+            // El correo sirve para recuperar la cuenta: quien tenga solo la sesion abierta no puede cambiarlo sin la clave.
+            if (dto.getPasswordActual() == null || dto.getPasswordActual().isEmpty()
+                    || !claveCoincide(dto.getPasswordActual(), usuario.getPasswordHash())) {
+                return ResponseEntity.status(403).body(Map.of("success", false, "code", "CLAVE_ACTUAL_REQUERIDA",
+                        "message", "Para cambiar tu correo escribe tu contraseña actual"));
+            }
             if (tenantLookup.emailExisteEnAlgunClub(dto.getEmail())) {
                 return ResponseEntity.status(409).body(Map.of("success", false, "message", "Ese email ya está en uso por otro usuario"));
             }
@@ -382,6 +397,14 @@ public class UserController {
     }
 
     /** true si la cuenta es la de quien hace la peticion. En una sesion de soporte nunca lo es. */
+    private static boolean claveCoincide(String clave, String hash) {
+        try {
+            return BCrypt.checkpw(clave, hash);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
     private boolean esLaCuentaPropia(Integer usuarioId) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         boolean soporte = authentication != null && authentication.getDetails() instanceof Map<?, ?> detalles

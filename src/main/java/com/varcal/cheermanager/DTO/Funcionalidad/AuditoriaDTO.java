@@ -16,4 +16,6 @@ public class AuditoriaDTO {
     private String nuevosValores; // JSON, null en DELETE
     private LocalDateTime fecha;
     private String ipUsuario;
+    /** Superadmin que actuo desde una sesion de soporte (null = lo hizo el propio usuario). */
+    private String soportePor;
 }
