@@ -246,7 +246,10 @@ public class InscripcionService {
         Integer usuarioId = FacturaService.usuarioActualId();
         for (Factura sinBloquear : facturas) {
             Factura factura = facturaRepository.findByIdForUpdate(sinBloquear.getId()).orElse(sinBloquear);
-            boolean tienePagos = !pagoRepository.findByFacturaId(factura.getId()).isEmpty();
+            // Un pago ANULADO no suma al saldo ni es historial financiero vivo: una factura con solo pagos anulados
+            // se trata como una sin pagos (antes quedaba vigente y cobrable sobre una inscripcion que ya no existe).
+            boolean tienePagos = pagoRepository.findByFacturaId(factura.getId()).stream()
+                    .anyMatch(pg -> pg.getEstado() != com.varcal.cheermanager.Models.Financiero.EstadoPago.Anulado);
 
             if (!tienePagos && !Boolean.TRUE.equals(factura.getAnulada())) {
                 // Las facturas no se borran: sin pagos, se ANULA (queda el rastro con motivo).
