@@ -17,6 +17,35 @@ class TesoreriaServiceTest {
     static final LocalDate HOY = LocalDate.of(2026, 12, 1);
 
     @Test
+    void unIngresoEnUnMesEntregadoAlContadorSeBloqueaYNoDejaMovimiento() {
+        TesoreriaFalsa t = new TesoreriaFalsa(true);
+        t.periodos.entregado("2026-12");
+        var e = assertThrows(IllegalArgumentException.class,
+                () -> t.servicio.registrarIngreso("VIAJE_ABONO", 1, 2, new BigDecimal("5000"), HOY, "abono"));
+        assertTrue(e.getMessage().contains("entregado"), e.getMessage());
+        assertTrue(t.movimientos.isEmpty());
+    }
+
+    @Test
+    void anularUnIngresoDeUnMesEntregadoSeBloquea() {
+        TesoreriaFalsa t = new TesoreriaFalsa(true);
+        t.servicio.registrarIngreso("PAGO", 7, 2, new BigDecimal("5000"), HOY, "pago");
+        t.periodos.entregado("2026-12");
+        assertThrows(IllegalArgumentException.class, () -> t.servicio.anularPorOrigen("PAGO", 7));
+        assertNotEquals(Boolean.TRUE, t.movimientos.get(0).getAnulado());
+    }
+
+    @Test
+    void unIngresoEnEfectivoConLaCajaCerradaSeBloquea() {
+        TesoreriaFalsa t = new TesoreriaFalsa(true, new com.varcal.cheermanager.testsupport.MundoFinanciero.CajaFalsa(
+                new java.util.HashSet<>(java.util.Set.of(HOY))));
+        assertThrows(IllegalStateException.class,
+                () -> t.servicio.registrarIngreso("VIAJE_ABONO", 1, 1, new BigDecimal("5000"), HOY, "abono"));
+        // por transferencia no pasa por el cierre de efectivo
+        assertNotNull(t.servicio.registrarIngreso("VIAJE_ABONO", 2, 2, new BigDecimal("5000"), HOY, "abono"));
+    }
+
+    @Test
     void unClubNuevoTraeCajaYBancoConSuMapeo() {
         TesoreriaFalsa t = new TesoreriaFalsa(true);
         assertEquals(2, t.cuentas.size());
