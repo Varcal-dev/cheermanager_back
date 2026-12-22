@@ -109,6 +109,12 @@ public class CobroMensualService {
                 continue;
             }
 
+            // Plan de mensualidad desactivado o fuera de su vigencia: deja de facturar (a los ya inscritos tambien).
+            if (!inscripcion.getPlanMensualidad().vigenteEn(fechaEmision)) {
+                resumen.setOmitidasPorPlan(resumen.getOmitidasPorPlan() + 1);
+                continue;
+            }
+
             // Una factura ANULADA de ese periodo tambien cuenta como "ya facturado": si no, el
             // proceso la volveria a crear cada vez que corre.
             boolean yaFacturado = facturaRepository
