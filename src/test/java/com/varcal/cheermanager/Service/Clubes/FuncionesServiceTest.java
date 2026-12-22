@@ -33,6 +33,19 @@ class FuncionesServiceTest {
         assertTrue(FuncionesService.reglaDe("/api/ventas-externas", "GET").isEmpty());
     }
 
+    /** C1: una ruta con letras codificadas (%76 = v) llega igual al controlador, asi que tambien debe tener puerta. */
+    @Test
+    void laPuertaNoSeSaltaConLaRutaCodificadaNiConBarrasRepetidas() {
+        assertEquals("TIENDA", FuncionesService.reglaDe("/api/%76entas", "GET").orElseThrow().funcion());
+        assertEquals("TIENDA", FuncionesService.reglaDe("/api/ventas%2F5", "GET").orElseThrow().funcion());
+        assertEquals("VIAJES", FuncionesService.reglaDe("/api/vi%61jes/12", "POST").orElseThrow().funcion());
+        assertEquals("VIAJES", FuncionesService.reglaDe("//api//viajes", "GET").orElseThrow().funcion());
+        assertEquals("CONVENIOS", FuncionesService.reglaDe("/api/c%6Fnvenios", "POST").orElseThrow().funcion());
+        // sigue sin frenar lo que no tiene puerta, ni una ruta mal codificada (el controlador tampoco la entiende)
+        assertTrue(FuncionesService.reglaDe("/api/%64eportistas", "GET").isEmpty());
+        assertTrue(FuncionesService.reglaDe("/api/ventas%ZZ", "GET").isEmpty());
+    }
+
     @Test
     void conveniosYRecordatoriosSoloFrenanLaEscritura() {
         assertTrue(FuncionesService.reglaDe("/api/convenios", "GET").isEmpty());

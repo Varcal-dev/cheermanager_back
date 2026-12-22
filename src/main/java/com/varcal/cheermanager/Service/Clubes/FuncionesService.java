@@ -107,6 +107,21 @@ public class FuncionesService {
 
     // ------------------------------------------------------------------ puro (probado sin base de datos)
 
+    /**
+     * La ruta tal como la ve Spring MVC: con los %XX decodificados (una vez; %25 ya lo rechaza el firewall) y sin barras
+     * repetidas. Sin esto, "/api/%76entas" (la v codificada) saltaba la puerta del plan y llegaba igual al controlador.
+     * Si no se puede decodificar se deja tal cual: el controlador tampoco la entendera.
+     */
+    static String rutaDecodificada(String uri) {
+        String ruta = uri;
+        try {
+            ruta = org.springframework.web.util.UriUtils.decode(uri, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            // ruta mal codificada: se evalua cruda
+        }
+        return ruta.replaceAll("/{2,}", "/");
+    }
+
     /** Regla que aplica a esta peticion, o vacio si la ruta no tiene puerta. OPTIONS (preflight CORS) nunca se frena. */
     public static Optional<Regla> reglaDe(String uri, String metodo) {
         if (uri == null || "OPTIONS".equalsIgnoreCase(metodo)) {
@@ -114,6 +129,7 @@ public class FuncionesService {
         }
         boolean escritura = "POST".equalsIgnoreCase(metodo) || "PUT".equalsIgnoreCase(metodo)
                 || "PATCH".equalsIgnoreCase(metodo) || "DELETE".equalsIgnoreCase(metodo);
+        uri = rutaDecodificada(uri);
         for (Regla r : REGLAS) {
             boolean coincide = uri.equals(r.prefijo()) || uri.startsWith(r.prefijo() + "/");
             if (coincide && (!r.soloEscritura() || escritura)) {
