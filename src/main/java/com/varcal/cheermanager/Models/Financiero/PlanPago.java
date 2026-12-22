@@ -49,4 +49,15 @@ public class PlanPago {
 
     @Column(name = "fecha_vigencia_fin")
     private LocalDate fechaVigenciaFin;
+
+    /** true si el plan se puede usar en esa fecha: activo y dentro de su vigencia (las fechas son opcionales). */
+    public boolean vigenteEn(LocalDate fecha) {
+        if (Boolean.FALSE.equals(activo)) {
+            return false;
+        }
+        if (fechaVigenciaInicio != null && fecha.isBefore(fechaVigenciaInicio)) {
+            return false;
+        }
+        return fechaVigenciaFin == null || !fecha.isAfter(fechaVigenciaFin);
+    }
 }

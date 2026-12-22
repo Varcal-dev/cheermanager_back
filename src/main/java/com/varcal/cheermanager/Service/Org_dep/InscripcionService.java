@@ -91,21 +91,57 @@ public class InscripcionService {
 
         Deportista deportista = deportistaRepository.findById(dto.getDeportistaId())
                 .orElseThrow(() -> new RuntimeException("Deportista no encontrado"));
+        if (deportista.getEstado() != null && "Retirado".equalsIgnoreCase(deportista.getEstado().getEstado())) {
+            throw new RuntimeException("El deportista esta retirado del club: reactivalo antes de inscribirlo");
+        }
 
         PlanPago planInscripcion = planPagoRepository.findById(dto.getPlanPagoId())
                 .orElseThrow(() -> new RuntimeException("Plan de pago no encontrado"));
+
+        Inscripcion.EstadoInscripcion estado;
+        try {
+            estado = Inscripcion.EstadoInscripcion.valueOf(dto.getEstado());
+        } catch (IllegalArgumentException e) {
+            throw new RuntimeException("Estado de inscripcion invalido: " + dto.getEstado());
+        }
+        if (dto.getFechaVencimiento() != null && dto.getFechaVencimiento().isBefore(dto.getFechaInscripcion())) {
+            throw new RuntimeException("La fecha de vencimiento no puede ser anterior a la fecha de inscripcion");
+        }
+        // Un plan desactivado o fuera de su vigencia no se puede asignar a una inscripcion nueva.
+        exigirPlanVigente(planInscripcion, dto.getFechaInscripcion());
 
         inscripcion.setDeportista(deportista);
         inscripcion.setPlanPago(planInscripcion);
         inscripcion.setFechaInscripcion(dto.getFechaInscripcion());
         inscripcion.setFechaVencimiento(dto.getFechaVencimiento());
-        inscripcion.setEstado(Inscripcion.EstadoInscripcion.valueOf(dto.getEstado()));
+        inscripcion.setEstado(estado);
         // Temporada: la indicada (renovacion/solicitud) o, por defecto, la activa del club (si hay una).
         if (dto.getTemporadaId() != null) {
             inscripcion.setTemporada(temporadaRepository.findById(dto.getTemporadaId())
                     .orElseThrow(() -> new RuntimeException("Temporada no encontrada")));
         } else {
             temporadaRepository.findFirstByActivaTrue().ifPresent(inscripcion::setTemporada);
+        }
+        Temporada temporada = inscripcion.getTemporada();
+        if (temporada != null) {
+            if (temporada.getFechaFin() != null && temporada.getFechaFin().isBefore(LocalDate.now())) {
+                throw new RuntimeException("La temporada \"" + temporada.getNombre() + "\" ya termino: elige una vigente");
+            }
+            // La inscripcion vence sola al cerrar la temporada, salvo que se indique otra fecha.
+            if (inscripcion.getFechaVencimiento() == null && temporada.getFechaFin() != null) {
+                inscripcion.setFechaVencimiento(temporada.getFechaFin());
+            }
+        }
+        // Una sola inscripcion activa por deportista y temporada (renovar en la temporada siguiente, antes de que cierre
+        // la actual, si esta permitido: es otra temporada).
+        if (estado == Inscripcion.EstadoInscripcion.Activa) {
+            Integer temporadaId = temporada != null ? temporada.getId() : null;
+            boolean yaTiene = inscripcionRepository
+                    .findByDeportistaIdAndEstado(deportista.getId(), Inscripcion.EstadoInscripcion.Activa).stream()
+                    .anyMatch(i -> java.util.Objects.equals(i.getTemporada() != null ? i.getTemporada().getId() : null, temporadaId));
+            if (yaTiene) {
+                throw new RuntimeException("El deportista ya tiene una inscripcion activa en esta temporada");
+            }
         }
 
         // Plan de mensualidad (opcional). Si se indica, la inscripción queda
@@ -114,6 +150,7 @@ public class InscripcionService {
         if (dto.getPlanMensualidadId() != null) {
             PlanPago planMensualidad = planPagoRepository.findById(dto.getPlanMensualidadId())
                     .orElseThrow(() -> new RuntimeException("Plan de mensualidad no encontrado"));
+            exigirPlanVigente(planMensualidad, dto.getFechaInscripcion());
             inscripcion.setPlanMensualidad(planMensualidad);
         }
 
@@ -141,6 +178,12 @@ public class InscripcionService {
         }
 
         return guardada;
+    }
+
+    private static void exigirPlanVigente(PlanPago plan, LocalDate fecha) {
+        if (!plan.vigenteEn(fecha)) {
+            throw new RuntimeException("El plan \"" + plan.getNombre() + "\" esta desactivado o fuera de su vigencia");
+        }
     }
 
     // ===== CABO 2: si cambia el plan de pago, se recalcula la factura =====

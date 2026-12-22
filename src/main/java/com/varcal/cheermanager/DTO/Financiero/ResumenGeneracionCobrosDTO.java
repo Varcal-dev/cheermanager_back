@@ -14,5 +14,7 @@ public class ResumenGeneracionCobrosDTO {
     private String periodo;
     private int facturasGeneradas;
     private int yaFacturadas;
+    // Inscripciones omitidas porque su plan de mensualidad está desactivado o fuera de vigencia.
+    private int omitidasPorPlan;
     private List<String> errores = new ArrayList<>();
 }

@@ -132,6 +132,22 @@ class InscripcionCobroMensualTest {
     }
 
     @Test
+    void unPlanDesactivadoOFueraDeVigenciaDejaDeFacturar() {
+        PlanPago inactivo = plan("100000", null);
+        inactivo.setActivo(false);
+        PlanPago vencido = plan("100000", null);
+        vencido.setFechaVigenciaFin(LocalDate.of(2026, 7, 31));
+        PlanPago vigente = plan("100000", null);
+        vigente.setFechaVigenciaFin(LocalDate.of(2026, 12, 31));
+        activas(inscripcion(1, inactivo), inscripcion(2, vencido), inscripcion(3, vigente));
+
+        ResumenGeneracionCobrosDTO r = servicio.generarCobrosMensualidad(PERIODO);
+
+        assertEquals(1, r.getFacturasGeneradas());
+        assertEquals(2, r.getOmitidasPorPlan());
+    }
+
+    @Test
     void laMensualidadSeEmiteElPrimerDiaHabilYVenceAlosDiezDias() {
         activas(inscripcion(1, plan("100000", null)));
 
