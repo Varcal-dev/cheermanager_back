@@ -105,6 +105,15 @@ public class SuscripcionService {
         return base == null ? null : base + extraDe(c);
     }
 
+    /**
+     * true si el club esta hoy en solo lectura (suscripcion vencida o cancelada). Las tareas programadas no pasan por el
+     * filtro de seguridad, asi que lo consultan aqui para no escribir en clubes que no pueden modificar nada.
+     */
+    public boolean clubEnSoloLectura(Integer clubId) {
+        return clubRepository.findById(clubId)
+                .map(c -> VigenciaSuscripcion.de(c, hoy()).soloLectura()).orElse(false);
+    }
+
     public static LocalDate hoy() {
         return LocalDate.now(ZONA);
     }

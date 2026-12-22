@@ -59,6 +59,28 @@ class AuditoriaSoporteTest {
     }
 
     @Test
+    void unaTareaProgramadaQuedaAuditadaComoSistemaYSinTareaNoSeAudita() {
+        ReflectionTestUtils.setField(servicio, "auditoriaRepository", auditoriaRepository);
+        ReflectionTestUtils.setField(servicio, "userRepository", userRepository);
+
+        servicio.registrar("facturas", Auditoria.AccionEnum.INSERT, 1, null, "{}");
+        verify(auditoriaRepository, never()).save(any());
+
+        AuditoriaService.comoSistema(() -> {
+            servicio.registrar("facturas", Auditoria.AccionEnum.INSERT, 1, null, "{}");
+            return null;
+        });
+        ArgumentCaptor<Auditoria> cap = ArgumentCaptor.forClass(Auditoria.class);
+        verify(auditoriaRepository).save(cap.capture());
+        assertNull(cap.getValue().getUsuario());
+        assertEquals("SISTEMA", cap.getValue().getIpUsuario());
+
+        // y despues de la tarea vuelve a no auditar sin usuario
+        servicio.registrar("facturas", Auditoria.AccionEnum.INSERT, 2, null, "{}");
+        verify(auditoriaRepository, times(1)).save(any());
+    }
+
+    @Test
     void sinSoporteNoSeAnotaNadie() {
         Map<String, Object> d = new HashMap<>();
         d.put("userId", 7L);

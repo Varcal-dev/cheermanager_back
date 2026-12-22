@@ -149,7 +149,6 @@ public class RecordatorioMoraService {
     // ---------- Envio ----------
 
     /** Lo que ejecuta la tarea diaria para el club actual; no hace nada si el club no activo el envio automatico. */
-    @Transactional
     public RecordatorioMoraResultadoDTO ejecutarAutomatico() {
         RecordatorioConfig c = obtenerConfig();
         if (!Boolean.TRUE.equals(c.getAutomatico())) {
@@ -162,12 +161,10 @@ public class RecordatorioMoraService {
         return procesar(req, false, null, true);
     }
 
-    @Transactional
     public RecordatorioMoraResultadoDTO previsualizar(RecordatorioMoraRequestDTO req) {
         return procesar(req, true, null, false);
     }
 
-    @Transactional
     public RecordatorioMoraResultadoDTO enviar(RecordatorioMoraRequestDTO req, Integer usuarioId) {
         return procesar(req, false, usuarioId, false);
     }
@@ -180,7 +177,6 @@ public class RecordatorioMoraService {
         if (Boolean.TRUE.equals(req.getWhatsapp())) canales.add(WHATSAPP);
         if (canales.isEmpty()) canales.add(SISTEMA); // el estandar
         boolean forzar = Boolean.TRUE.equals(req.getForzar());
-        int dias = obtenerConfig().getDiasEntreAvisos();
 
         List<String> advertencias = new ArrayList<>();
         if (canales.contains(CORREO) && !correoSender.disponible()) {
@@ -189,25 +185,14 @@ public class RecordatorioMoraService {
         }
 
         LocalDate hoy = LocalDate.now(BOGOTA);
-        List<FacturaResponseDTO> enMora = facturaService.toResponseDTOs(facturaRepository.findEnMora(hoy)).stream()
-                .filter(f -> req.getFacturaIds() == null || req.getFacturaIds().isEmpty()
-                        || req.getFacturaIds().contains(f.getId()))
-                .toList();
-
-        // Ultimo aviso ENVIADO por (factura, canal) para respetar la frecuencia.
-        Map<String, LocalDateTime> ultimo = new HashMap<>();
-        if (!enMora.isEmpty() && !forzar) {
-            List<Integer> ids = enMora.stream().map(FacturaResponseDTO::getId).toList();
-            for (Object[] fila : envioRepository.ultimosEnvios(ids)) {
-                ultimo.put(fila[0] + "|" + fila[1], (LocalDateTime) fila[2]);
-            }
-        }
-        LocalDateTime limite = LocalDateTime.now(BOGOTA).minusDays(dias);
-
-        Map<Integer, List<FacturaResponseDTO>> porPersona = new LinkedHashMap<>();
-        for (FacturaResponseDTO f : enMora) {
-            porPersona.computeIfAbsent(f.getPersona().getId(), k -> new ArrayList<>()).add(f);
-        }
+        // Todo lo que se LEE va en una transaccion corta; los envios (correo, WhatsApp) van despues, sin ninguna
+        // transaccion ni conexion de base de datos retenida mientras se espera a un servidor externo.
+        Lectura lectura = enTransaccion(() -> leer(req, forzar, hoy));
+        int dias = lectura.dias();
+        List<FacturaResponseDTO> enMora = lectura.enMora();
+        Map<String, LocalDateTime> ultimo = lectura.ultimo();
+        // La frecuencia se cuenta por DIA (con dias_entre_avisos = 1 se avisa todos los dias, no cada 25 horas).
+        Map<Integer, List<FacturaResponseDTO>> porPersona = lectura.porPersona();
 
         Map<String, Integer> enviados = new LinkedHashMap<>();
         Map<String, Integer> fallidos = new LinkedHashMap<>();
@@ -221,7 +206,7 @@ public class RecordatorioMoraService {
             FacturaResponseDTO.PersonaResumenDTO p = facturas.get(0).getPersona();
             String nombre = ((p.getNombre() == null ? "" : p.getNombre()) + " "
                     + (p.getApellidos() == null ? "" : p.getApellidos())).trim();
-            Contactos ct = resolverContactos(personaId);
+            Contactos ct = lectura.contactos().get(personaId);
             List<CanalAviso> resultadoCanales = new ArrayList<>();
             List<FacturaResponseDTO> incluidas = new ArrayList<>();
 
@@ -229,7 +214,7 @@ public class RecordatorioMoraService {
                 List<FacturaResponseDTO> elegibles = new ArrayList<>();
                 for (FacturaResponseDTO f : facturas) {
                     LocalDateTime ult = ultimo.get(f.getId() + "|" + canal);
-                    if (forzar || ult == null || ult.isBefore(limite)) {
+                    if (forzar || ult == null || !ult.toLocalDate().plusDays(dias).isAfter(hoy)) {
                         elegibles.add(f);
                     } else {
                         omitidos++;
@@ -338,6 +323,65 @@ public class RecordatorioMoraService {
     }
 
     // ---------- Apoyo ----------
+
+    // Opcional: las pruebas unitarias arman el servicio a mano y corren sin transaccion.
+    private org.springframework.transaction.PlatformTransactionManager txManager;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setTxManager(org.springframework.transaction.PlatformTransactionManager txManager) {
+        this.txManager = txManager;
+    }
+
+    private <T> T enTransaccion(java.util.function.Supplier<T> trabajo) {
+        if (txManager == null) {
+            return trabajo.get();
+        }
+        return new org.springframework.transaction.support.TransactionTemplate(txManager).execute(st -> trabajo.get());
+    }
+
+    private record Lectura(int dias, List<FacturaResponseDTO> enMora, Map<String, LocalDateTime> ultimo,
+                           Map<Integer, List<FacturaResponseDTO>> porPersona, Map<Integer, Contactos> contactos) {
+    }
+
+    /** Facturas en mora a avisar (sin retirados), ultimo aviso por factura y canal, y contactos de cada persona. */
+    private Lectura leer(RecordatorioMoraRequestDTO req, boolean forzar, LocalDate hoy) {
+        int dias = obtenerConfig().getDiasEntreAvisos();
+        List<FacturaResponseDTO> candidatas = facturaService.toResponseDTOs(facturaRepository.findEnMora(hoy)).stream()
+                .filter(f -> req.getFacturaIds() == null || req.getFacturaIds().isEmpty()
+                        || req.getFacturaIds().contains(f.getId()))
+                .toList();
+
+        // Un deportista retirado no recibe recordatorios de cobro (la deuda sigue en cartera, pero no se le persigue).
+        Map<Integer, Boolean> retirado = new HashMap<>();
+        List<FacturaResponseDTO> enMora = candidatas.stream()
+                .filter(f -> !retirado.computeIfAbsent(f.getPersona().getId(), this::esRetirado))
+                .toList();
+
+        // Ultimo aviso ENVIADO por (factura, canal) para respetar la frecuencia.
+        Map<String, LocalDateTime> ultimo = new HashMap<>();
+        if (!enMora.isEmpty() && !forzar) {
+            List<Integer> ids = enMora.stream().map(FacturaResponseDTO::getId).toList();
+            for (Object[] fila : envioRepository.ultimosEnvios(ids)) {
+                ultimo.put(fila[0] + "|" + fila[1], (LocalDateTime) fila[2]);
+            }
+        }
+
+        Map<Integer, List<FacturaResponseDTO>> porPersona = new LinkedHashMap<>();
+        for (FacturaResponseDTO f : enMora) {
+            porPersona.computeIfAbsent(f.getPersona().getId(), k -> new ArrayList<>()).add(f);
+        }
+        Map<Integer, Contactos> contactos = new HashMap<>();
+        for (Integer personaId : porPersona.keySet()) {
+            contactos.put(personaId, resolverContactos(personaId));
+        }
+        return new Lectura(dias, enMora, ultimo, porPersona, contactos);
+    }
+
+    private boolean esRetirado(Integer personaId) {
+        return deportistaRepository.findByPersonaId(personaId)
+                .map(d -> d.getEstado() != null && "Retirado".equalsIgnoreCase(d.getEstado().getEstado()))
+                .orElse(false);
+    }
 
     private record Contactos(List<Usuario> usuarios, Set<String> emails, Set<String> telefonos) {
     }
