@@ -139,6 +139,9 @@ class PortalBarreraPropiedadTest {
         hijo2 = deportista(DEPORTISTA_HIJO_2, 102, "Hijo2");
         ajeno = deportista(DEPORTISTA_AJENO, 103, "Ajeno");
         adulto = deportista(DEPORTISTA_ADULTO, 104, "Adulto");
+        adulto.getPersona().setFechaNacimiento(java.time.LocalDate.of(1990, 1, 1));
+        hijo1.getPersona().setFechaNacimiento(java.time.LocalDate.now().minusYears(10));
+        hijo2.getPersona().setFechaNacimiento(java.time.LocalDate.now().minusYears(12));
 
         Usuario uAcudienteA = usuario(USUARIO_ACUDIENTE_A);
         Usuario uAcudienteB = usuario(USUARIO_ACUDIENTE_B);
@@ -294,6 +297,36 @@ class PortalBarreraPropiedadTest {
         org.junit.jupiter.api.Assertions.assertNull(visto.getConciliadoEn());
         org.junit.jupiter.api.Assertions.assertFalse(visto.isConciliado());
         org.junit.jupiter.api.Assertions.assertEquals("Transferencia bancaria", visto.getMetodoPago());
+    }
+
+    @Test
+    void facturas_y_pagos_no_llevan_motivos_internos_de_anulacion() {
+        iniciarSesion(USUARIO_ACUDIENTE_A);
+        var factura = new com.varcal.cheermanager.DTO.Financiero.FacturaResponseDTO();
+        factura.setMotivoAnulacion("Error de digitacion de la secretaria");
+        when(facturaService.listarPorPersona(101)).thenReturn(new java.util.ArrayList<>(List.of(factura)));
+        var pago = new com.varcal.cheermanager.DTO.Financiero.PagoResponseDTO();
+        pago.setMotivoAnulacion("Cheque devuelto");
+        when(pagoService.listarPorPersona(101)).thenReturn(new java.util.ArrayList<>(List.of(pago)));
+
+        org.junit.jupiter.api.Assertions.assertNull(portal.facturas(DEPORTISTA_HIJO_1).get(0).getMotivoAnulacion());
+        org.junit.jupiter.api.Assertions.assertNull(portal.pagos(DEPORTISTA_HIJO_1).get(0).getMotivoAnulacion());
+    }
+
+    @Test
+    void un_menor_con_su_propia_cuenta_no_recibe_facturas_ni_pagos() {
+        // el deportista de 15 anios entra con su usuario (no es acudiente de nadie)
+        Deportista menor = deportista(7, 107, "Menor");
+        menor.getPersona().setFechaNacimiento(java.time.LocalDate.now().minusYears(15));
+        Usuario uMenor = usuario(30);
+        uMenor.setPersona(menor.getPersona());
+        when(usuarios.findById(30L)).thenReturn(Optional.of(uMenor));
+        when(deportistas.findByPersonaId(107)).thenReturn(Optional.of(menor));
+        iniciarSesion(30);
+
+        assertTrue(portal.facturas(7).isEmpty());
+        assertTrue(portal.pagos(7).isEmpty());
+        verifyNoInteractions(facturaService, pagoService);
     }
 
     @Test
