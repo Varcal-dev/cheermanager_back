@@ -238,6 +238,9 @@ public class TesoreriaService {
         if (monto == null || monto.signum() <= 0) return null;
         CuentaDinero cuenta = cuentaDestino(metodoPagoId);
         if (cuenta == null) return null;
+        // Todo ingreso automatico (pagos, abonos de viaje...) respeta el mes entregado y el cierre de caja.
+        periodos.exigirAbierto(fecha);
+        exigirDiaAbierto(fecha, cuenta);
         MovimientoDinero mov = new MovimientoDinero();
         mov.setCuentaId(cuenta.getId());
         mov.setTipo(MovimientoDinero.INGRESO);
@@ -266,6 +269,8 @@ public class TesoreriaService {
         movimientos.findByOrigenTipoAndOrigenId(origenTipo, origenId).ifPresent(m -> {
             if (!Boolean.TRUE.equals(m.getAnulado())) {
                 exigirNoConciliado(m);
+                periodos.exigirAbierto(m.getFecha());
+                cuentas.findById(m.getCuentaId()).ifPresent(c -> exigirDiaAbierto(m.getFecha(), c));
                 m.setAnulado(Boolean.TRUE);
                 m.setAnuladoEn(LocalDateTime.now());
                 movimientos.save(m);

@@ -65,6 +65,10 @@ public class CajaService {
     private final MetodoPagoRepository metodos;
     private final MovimientoDineroRepository movimientos;
 
+    // Opcional (las pruebas unitarias arman CajaService a mano): sin el, solo se vigila el cierre de caja.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.varcal.cheermanager.Service.Contabilidad.PeriodoContableService periodos;
+
     public CajaService(PagoRepository pagos, CierreCajaRepository cierres, UserRepository usuarios,
             VentaRepository ventas, MetodoPagoRepository metodos, MovimientoDineroRepository movimientos) {
         this.movimientos = movimientos;
@@ -80,12 +84,14 @@ public class CajaService {
     /** Lanza si la caja de esa fecha esta cerrada. Sin cierre, o REABIERTA, deja pasar. */
     @Transactional(readOnly = true)
     public void exigirDiaAbierto(LocalDate fecha) {
+        exigirPeriodoAbierto(fecha);
         exigirAbierto(fecha, "registrar, confirmar o anular pagos de esa fecha");
     }
 
     /** Igual que exigirDiaAbierto, para las ventas a externos (que no pasan por PagoService). */
     @Transactional(readOnly = true)
     public void exigirDiaAbiertoParaVenta(LocalDate fecha) {
+        exigirPeriodoAbierto(fecha);
         exigirAbierto(fecha, "registrar o anular ventas a externos de esa fecha");
     }
 
@@ -93,6 +99,13 @@ public class CajaService {
     @Transactional(readOnly = true)
     public void exigirDiaAbiertoParaMovimiento(LocalDate fecha) {
         exigirAbierto(fecha, "registrar o anular egresos y traslados de efectivo de esa fecha");
+    }
+
+    /** Un mes ya entregado al contador no admite cobros nuevos ni anulados: hay que reabrirlo (con motivo). */
+    private void exigirPeriodoAbierto(LocalDate fecha) {
+        if (periodos != null) {
+            periodos.exigirAbierto(fecha);
+        }
     }
 
     private void exigirAbierto(LocalDate fecha, String para) {
