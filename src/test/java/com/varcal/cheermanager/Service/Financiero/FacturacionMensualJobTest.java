@@ -77,6 +77,17 @@ class FacturacionMensualJobTest {
     }
 
     @Test
+    void unClubEnSoloLecturaSeSalta() {
+        InscripcionesFalso insc = new InscripcionesFalso(List.of());
+        FacturacionMensualJob job = new FacturacionMensualJob(new LookupFalso(List.of(2, 3, 4)), insc, true);
+        var suscripciones = org.mockito.Mockito.mock(com.varcal.cheermanager.Service.Clubes.SuscripcionService.class);
+        org.mockito.Mockito.when(suscripciones.clubEnSoloLectura(3)).thenReturn(true);
+        job.setSuscripciones(suscripciones);
+        job.ejecutarPara(LocalDate.of(2026, 11, 20));
+        assertEquals(List.of(2, 4), insc.clubesVistos);
+    }
+
+    @Test
     void apagadaNoHaceNada() {
         InscripcionesFalso insc = new InscripcionesFalso(List.of());
         FacturacionMensualJob job = new FacturacionMensualJob(new LookupFalso(List.of(2)), insc, false);

@@ -34,6 +34,18 @@ public class RecordatoriosMoraJob {
     private final JobLock lock;
     private final boolean activa;
 
+    // Opcional (las pruebas arman el job a mano): con el, un club en solo lectura se salta.
+    private com.varcal.cheermanager.Service.Clubes.SuscripcionService suscripciones;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSuscripciones(com.varcal.cheermanager.Service.Clubes.SuscripcionService suscripciones) {
+        this.suscripciones = suscripciones;
+    }
+
+    private boolean soloLectura(Integer clubId) {
+        return suscripciones != null && suscripciones.clubEnSoloLectura(clubId);
+    }
+
     public RecordatoriosMoraJob(TenantLookupRepository lookup, RecordatorioMoraService service,
                                 FuncionesService funciones, JobLock lock,
                                 @Value("${app.recordatorios.automaticos:true}") boolean activa) {
@@ -54,12 +66,16 @@ public class RecordatoriosMoraJob {
         }
         for (Integer clubId : lookup.idsClubesActivos()) {
             try {
+                // Suscripcion vencida o cancelada: el club solo puede consultar, tampoco la tarea automatica escribe.
+                if (soloLectura(clubId)) {
+                    continue;
+                }
                 // El envio manual ya lo frena el filtro de planes; la tarea automatica no pasa por el filtro, asi que
                 // consulta el plan ella misma. Un club sin la funcion (o en su ventana de solo lectura) no recibe envios.
                 if (!funciones.plena(clubId, "RECORDATORIOS_MORA")) {
                     continue;
                 }
-                RecordatorioMoraResultadoDTO r = TenantContext.runAs(clubId, () -> service.ejecutarAutomatico());
+                RecordatorioMoraResultadoDTO r = com.varcal.cheermanager.Service.Funcionalidad.AuditoriaService.comoSistema(() -> TenantContext.runAs(clubId, () -> service.ejecutarAutomatico()));
                 if (r != null && (!r.enviados().isEmpty() || !r.fallidos().isEmpty())) {
                     log.info("Recordatorios de mora club {}: enviados {}, fallidos {}", clubId, r.enviados(), r.fallidos());
                 }

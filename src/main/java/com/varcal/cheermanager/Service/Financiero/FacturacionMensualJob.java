@@ -36,6 +36,18 @@ public class FacturacionMensualJob {
     private final CobroMensualService cobroMensual;
     private final boolean activa;
 
+    // Opcional (las pruebas arman el job a mano): con el, un club en solo lectura se salta.
+    private com.varcal.cheermanager.Service.Clubes.SuscripcionService suscripciones;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSuscripciones(com.varcal.cheermanager.Service.Clubes.SuscripcionService suscripciones) {
+        this.suscripciones = suscripciones;
+    }
+
+    private boolean soloLectura(Integer clubId) {
+        return suscripciones != null && suscripciones.clubEnSoloLectura(clubId);
+    }
+
     public FacturacionMensualJob(TenantLookupRepository lookup, CobroMensualService cobroMensual,
             @Value("${app.facturacion.automatica:true}") boolean activa) {
         this.lookup = lookup;
@@ -60,9 +72,13 @@ public class FacturacionMensualJob {
 
         for (Integer clubId : lookup.idsClubesActivos()) {
             try {
-                ResumenGeneracionCobrosDTO r = TenantContext.runAs(clubId, () -> {
+                // Suscripcion vencida o cancelada: el club solo puede consultar, tampoco la tarea automatica escribe.
+                if (soloLectura(clubId)) {
+                    continue;
+                }
+                ResumenGeneracionCobrosDTO r = com.varcal.cheermanager.Service.Funcionalidad.AuditoriaService.comoSistema(() -> TenantContext.runAs(clubId, () -> {
                     return cobroMensual.generarCobrosMensualidad(periodo.toString());
-                });
+                }));
                 if (r.getFacturasGeneradas() > 0 || !r.getErrores().isEmpty()) {
                     log.info("Facturacion {} club {}: {} generadas, {} ya facturadas, {} errores",
                             periodo, clubId, r.getFacturasGeneradas(), r.getYaFacturadas(), r.getErrores().size());

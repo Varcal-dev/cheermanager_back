@@ -33,6 +33,18 @@ public class GastosRecurrentesJob {
     private final GastoRecurrenteService servicio;
     private final boolean activa;
 
+    // Opcional (las pruebas arman el job a mano): con el, un club en solo lectura se salta.
+    private com.varcal.cheermanager.Service.Clubes.SuscripcionService suscripciones;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSuscripciones(com.varcal.cheermanager.Service.Clubes.SuscripcionService suscripciones) {
+        this.suscripciones = suscripciones;
+    }
+
+    private boolean soloLectura(Integer clubId) {
+        return suscripciones != null && suscripciones.clubEnSoloLectura(clubId);
+    }
+
     public GastosRecurrentesJob(TenantLookupRepository lookup, GastoRecurrenteService servicio,
             @Value("${app.gastos.recurrentes.automatico:true}") boolean activa) {
         this.lookup = lookup;
@@ -50,7 +62,11 @@ public class GastosRecurrentesJob {
         if (!activa) return;
         for (Integer clubId : lookup.idsClubesActivos()) {
             try {
-                Resumen r = TenantContext.runAs(clubId, () -> generarClubActual(hoy));
+                // Suscripcion vencida o cancelada: el club solo puede consultar, tampoco la tarea automatica escribe.
+                if (soloLectura(clubId)) {
+                    continue;
+                }
+                Resumen r = com.varcal.cheermanager.Service.Funcionalidad.AuditoriaService.comoSistema(() -> TenantContext.runAs(clubId, () -> generarClubActual(hoy)));
                 if (r.generadas() > 0 || !r.errores().isEmpty()) {
                     log.info("Gastos recurrentes club {}: {} generados, {} errores", clubId, r.generadas(), r.errores().size());
                 }

@@ -42,7 +42,7 @@ public class Auditoria {
     private Integer id;
 
     @ManyToOne
-    @JoinColumn(name = "usuario_id", nullable = false)
+    @JoinColumn(name = "usuario_id") // null = tarea programada (ip_usuario = SISTEMA)
     private Usuario usuario;
 
     @Column(name = "tabla_afectada", nullable = false, length = 50)

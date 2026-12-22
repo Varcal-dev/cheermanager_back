@@ -64,6 +64,7 @@ class RecordatorioMoraServiceTest {
         final RecordatorioConfig config = new RecordatorioConfig();
         final List<Usuario> usuarios = new ArrayList<>();
         Acudiente acudiente;
+        Deportista depAna;
         final CorreoFalso correo;
         final WhatsAppFalso whatsapp;
         final RecordatorioMoraService servicio;
@@ -81,6 +82,7 @@ class RecordatorioMoraServiceTest {
             acudiente.setEmail("mama@mail.co");
             acudiente.setTelefono("3109876543");
             Deportista dep = new Deportista(); dep.setId(1); dep.setPersona(ana);
+            depAna = dep;
             DeportistaAcudiente v = new DeportistaAcudiente(); v.setDeportista(dep); v.setAcudiente(acudiente);
 
             Repo userRepo = new Repo()
@@ -165,6 +167,42 @@ class RecordatorioMoraServiceTest {
         forzar.setForzar(true);
         e.servicio.enviar(forzar, 9);
         assertEquals(1, e.notificaciones.size());
+    }
+
+    @Test
+    void laFrecuenciaSeCuentaPorDiaNoPorHoras() {
+        java.time.ZoneId bogota = java.time.ZoneId.of("America/Bogota");
+        Escenario e = new Escenario(true, false);
+        e.config.setDiasEntreAvisos(1);
+        Factura f = e.enMora(1, "100000");
+        // aviso de ayer a ultima hora: hoy ya toca, aunque no hayan pasado 24 horas
+        e.ultimos.add(new Object[] { f.getId(), "SISTEMA",
+                LocalDateTime.now(bogota).minusDays(1).withHour(23).withMinute(59) });
+        e.servicio.enviar(req(true, false, false), 9);
+        assertEquals(1, e.notificaciones.size());
+
+        // un aviso de hoy mismo si cuenta como reciente
+        Escenario hoy = new Escenario(true, false);
+        hoy.config.setDiasEntreAvisos(1);
+        Factura g = hoy.enMora(1, "100000");
+        hoy.ultimos.add(new Object[] { g.getId(), "SISTEMA", LocalDateTime.now(bogota).withHour(0).withMinute(1) });
+        hoy.servicio.enviar(req(true, false, false), 9);
+        assertEquals(0, hoy.notificaciones.size());
+    }
+
+    @Test
+    void unDeportistaRetiradoNoRecibeRecordatorios() {
+        Escenario e = new Escenario(true, false);
+        e.enMora(1, "100000");
+        var retirado = new com.varcal.cheermanager.Models.Personas.EstadoPersona();
+        retirado.setEstado("Retirado");
+        e.depAna.setEstado(retirado);
+
+        RecordatorioMoraResultadoDTO r = e.servicio.enviar(req(true, true, false), 9);
+
+        assertEquals(0, r.facturasEnMora());
+        assertEquals(0, e.notificaciones.size());
+        assertEquals(0, e.correo.enviados.size());
     }
 
     @Test

@@ -37,26 +37,45 @@ public class AuditoriaService {
     // contexto, o un problema de serialización) jamás puede tumbar la
     // operación de negocio real que la disparó. Por eso todo el cuerpo está
     // envuelto en try/catch.
+    /** Marca los cambios hechos por una tarea programada (no hay usuario): quedan auditados como SISTEMA. */
+    private static final ThreadLocal<Boolean> COMO_SISTEMA = new ThreadLocal<>();
+    public static final String ORIGEN_SISTEMA = "SISTEMA";
+
+    public static <T> T comoSistema(java.util.function.Supplier<T> trabajo) {
+        Boolean previo = COMO_SISTEMA.get();
+        COMO_SISTEMA.set(Boolean.TRUE);
+        try {
+            return trabajo.get();
+        } finally {
+            if (previo == null) {
+                COMO_SISTEMA.remove();
+            } else {
+                COMO_SISTEMA.set(previo);
+            }
+        }
+    }
+
     public void registrar(String tablaAfectada, Auditoria.AccionEnum accion, Object registroId,
             String valoresAnteriores, String nuevosValores) {
         try {
             Usuario usuario = obtenerUsuarioActual();
+            boolean sistema = usuario == null && Boolean.TRUE.equals(COMO_SISTEMA.get());
             // Sin usuario autenticado (ej. un job interno, o una llamada que
             // se coló sin JWT) no hay a quién atribuir el cambio, y
             // usuario_id es NOT NULL en la tabla — mejor no auditar esa
             // escritura puntual que reventar el insert de auditoría.
-            if (usuario == null) {
+            if (usuario == null && !sistema) {
                 return;
             }
 
             Auditoria a = new Auditoria();
-            a.setUsuario(usuario);
+            a.setUsuario(usuario); // null cuando lo hizo una tarea programada
             a.setTablaAfectada(tablaAfectada);
             a.setAccion(accion);
             a.setRegistroId(convertirAEntero(registroId));
             a.setValoresAnteriores(valoresAnteriores);
             a.setNuevosValores(nuevosValores);
-            a.setIpUsuario(obtenerIpActual());
+            a.setIpUsuario(sistema ? ORIGEN_SISTEMA : obtenerIpActual());
             a.setSoportePor(obtenerSoportePorActual());
             a.setFecha(LocalDateTime.now());
             auditoriaRepository.save(a);
