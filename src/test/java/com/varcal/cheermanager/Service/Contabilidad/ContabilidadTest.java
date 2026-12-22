@@ -109,9 +109,13 @@ class ContabilidadTest {
     }
 
     @Test
-    void losCobrosNoSeBloquean() {
+    void losCobrosEnUnMesEntregadoSeBloquean() {
+        // Decision 1 (dic 2026): un mes entregado al contador no admite cobros nuevos hasta reabrirlo.
         t.periodos.entregado("2026-12");
-        assertDoesNotThrow(() -> t.servicio.registrarIngreso("PAGO", 5, 2, new BigDecimal("5000"), DIC, "Pago factura"));
+        assertThrows(IllegalArgumentException.class,
+                () -> t.servicio.registrarIngreso("PAGO", 5, 2, new BigDecimal("5000"), DIC, "Pago factura"));
+        assertDoesNotThrow(() -> t.servicio.registrarIngreso("PAGO", 6, 2, new BigDecimal("5000"),
+                LocalDate.of(2027, 1, 5), "Pago factura"));
     }
 
     // ---------------- Flujo de caja ----------------
