@@ -5,7 +5,18 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.math.BigDecimal;
 import java.util.List;
 
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.Optional;
+
 import org.junit.jupiter.api.Test;
+
+import com.varcal.cheermanager.Models.Financiero.FacturacionConfig;
+import com.varcal.cheermanager.repository.Financiero.DocumentoElectronicoRepository;
+import com.varcal.cheermanager.repository.Financiero.FacturacionConfigRepository;
 
 import com.varcal.cheermanager.Service.Financiero.FacturacionConfigService.ConfigDTO;
 
@@ -66,5 +77,30 @@ class FacturacionConfigServiceTest {
         List<String> f = FacturacionConfigService.faltantes(dto("900373913", "4", "GRAVADO", BigDecimal.ZERO, "a@b.co", 1));
         assertEquals(List.of("tarifa de IVA"), f);
         assertTrue(FacturacionConfigService.faltantes(dto("900373913", "4", "GRAVADO", new BigDecimal("19"), "a@b.co", 1)).isEmpty());
+    }
+
+    // R1: la emision real aun no existe, asi que el interruptor no se puede encender.
+    @Test
+    void noSePuedeActivarMientrasLaEmisionNoExista() {
+        FacturacionConfigRepository repo = mock(FacturacionConfigRepository.class);
+        FacturacionConfigService service = new FacturacionConfigService(repo, mock(DocumentoElectronicoRepository.class), List.of());
+        ConfigDTO activar = new ConfigDTO(true, "FACTUS", "PRUEBAS", "PAGO", "NATURAL", "900373913", "4", "Leandro Vargas", null,
+                true, "EXCLUIDO", BigDecimal.ZERO, "18001", "Calle 1", "300", "a@b.co", 1, "RA");
+        RuntimeException e = assertThrows(RuntimeException.class, () -> service.guardar(activar));
+        assertTrue(e.getMessage().contains("aún no está disponible"));
+        verify(repo, never()).save(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void unaConfiguracionYaActivaSeMuestraApagadaYNoCuenta() {
+        FacturacionConfigRepository repo = mock(FacturacionConfigRepository.class);
+        FacturacionConfig c = new FacturacionConfig();
+        c.setActiva(true);
+        when(repo.findFirstByOrderByIdAsc()).thenReturn(Optional.of(c));
+        FacturacionConfigService service = new FacturacionConfigService(repo, mock(DocumentoElectronicoRepository.class), List.of());
+        var estado = service.obtener();
+        assertFalse(estado.config().activa());
+        assertFalse(estado.emisionDisponible());
+        assertFalse(service.activa());
     }
 }
