@@ -22,6 +22,12 @@ import com.varcal.cheermanager.repository.Financiero.FacturacionConfigRepository
 @Service
 public class FacturacionConfigService {
 
+    /**
+     * La emision real (llamar al proveedor y guardar CUFE) aun no esta construida: activar el interruptor haria creer
+     * que se factura ante la DIAN cuando no se emite nada. Se vuelve true cuando exista la emision completa.
+     */
+    public static final boolean EMISION_DISPONIBLE = false;
+
     private static final int[] PESOS_DV = {3, 7, 13, 17, 19, 23, 29, 37, 41, 43, 47, 53, 59, 67, 71};
     private static final Set<String> PROVEEDORES = Set.of("FACTUS");
     private static final Set<String> AMBIENTES = Set.of("PRUEBAS", "PRODUCCION");
@@ -37,7 +43,8 @@ public class FacturacionConfigService {
     }
 
     /** Config + si el servidor tiene credenciales + lo que falta para poder activarla. */
-    public record Estado(ConfigDTO config, boolean credencialesConfiguradas, List<String> faltantes) {
+    public record Estado(ConfigDTO config, boolean credencialesConfiguradas, List<String> faltantes,
+            boolean emisionDisponible) {
     }
 
     private final FacturacionConfigRepository repo;
@@ -55,7 +62,12 @@ public class FacturacionConfigService {
     public Estado obtener() {
         FacturacionConfig c = repo.findFirstByOrderByIdAsc().orElseGet(FacturacionConfig::new);
         ConfigDTO dto = aDto(c);
-        return new Estado(dto, credenciales(c.getProveedor()), faltantes(dto));
+        if (!EMISION_DISPONIBLE && Boolean.TRUE.equals(dto.activa())) {
+            dto = new ConfigDTO(false, dto.proveedor(), dto.ambiente(), dto.emitirAl(), dto.tipoPersona(), dto.nit(), dto.dv(),
+                    dto.razonSocial(), dto.nombreComercial(), dto.responsableIva(), dto.tratamientoIva(), dto.tarifaIva(),
+                    dto.municipioCodigo(), dto.direccion(), dto.telefono(), dto.email(), dto.rangoNumeracionId(), dto.prefijo());
+        }
+        return new Estado(dto, credenciales(c.getProveedor()), faltantes(dto), EMISION_DISPONIBLE);
     }
 
     @Transactional
@@ -68,6 +80,10 @@ public class FacturacionConfigService {
             throw new RuntimeException(String.join("; ", errores));
         }
         boolean quiereActivar = Boolean.TRUE.equals(d.activa());
+        if (quiereActivar && !EMISION_DISPONIBLE) {
+            throw new RuntimeException("La emisión de facturas electrónicas aún no está disponible: "
+                    + "puedes dejar guardados los datos fiscales, pero no activarla todavía");
+        }
         if (quiereActivar) {
             List<String> falta = faltantes(d);
             if (!falta.isEmpty()) {
@@ -109,7 +125,7 @@ public class FacturacionConfigService {
     /** true si el club tiene la facturacion electronica activa (la usaran los siguientes pasos). */
     @Transactional(readOnly = true)
     public boolean activa() {
-        return repo.findFirstByOrderByIdAsc().map(c -> Boolean.TRUE.equals(c.getActiva())).orElse(false);
+        return EMISION_DISPONIBLE && repo.findFirstByOrderByIdAsc().map(c -> Boolean.TRUE.equals(c.getActiva())).orElse(false);
     }
 
     // ------------------------------------------------------------------ puro (probado sin base de datos)
