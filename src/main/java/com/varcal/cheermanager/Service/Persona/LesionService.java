@@ -81,6 +81,15 @@ public class LesionService {
         return LocalDateTime.now();
     }
 
+    /** Decision 5: sin autorizacion de salud vigente tras revocarla, el detalle de la lesion no se muestra. */
+    protected boolean saludOcultaPersona(Integer personaId) {
+        return consentimientos.saludOculta(personaId);
+    }
+
+    private boolean saludOcultaDe(Deportista d) {
+        return d != null && d.getPersona() != null && saludOcultaPersona(d.getPersona().getId());
+    }
+
     protected void exigirSalud(Integer personaId) {
         consentimientos.exigirConsentimientoSalud(personaId);
     }
@@ -176,6 +185,9 @@ public class LesionService {
 
     public Detalle detalle(Integer lesionId) {
         Lesion l = repo.findById(lesionId).orElseThrow(() -> new IllegalArgumentException("Lesion no encontrada"));
+        if (saludOcultaDe(deportistas.findById(l.getDeportistaId()).orElse(null))) {
+            throw new IllegalArgumentException("Lesion no encontrada");
+        }
         String nombre = nombre(deportistas.findById(l.getDeportistaId()).orElse(null));
         List<Nota> ns = notas.findByLesionIdOrderByIdAsc(lesionId).stream()
                 .map(n -> new Nota(n.getId(), n.getFecha(), n.getNota(), n.getEstado(), n.getRestriccion())).toList();
@@ -192,6 +204,7 @@ public class LesionService {
         List<Item> items = new ArrayList<>();
         int sin = 0, mod = 0, ret = 0, atras = 0;
         for (Lesion l : ls) {
+            if (saludOcultaDe(deps.get(l.getDeportistaId()))) continue;
             Item i = item(l, nombre(deps.get(l.getDeportistaId())), hoy);
             items.add(i);
             if (l.getEstado() != Estado.ALTA) {
@@ -206,7 +219,9 @@ public class LesionService {
 
     public List<Item> historial(Integer deportistaId) {
         LocalDate hoy = hoy();
-        String nombre = nombre(deportistas.findById(deportistaId).orElse(null));
+        Deportista dep = deportistas.findById(deportistaId).orElse(null);
+        if (saludOcultaDe(dep)) return List.of();
+        String nombre = nombre(dep);
         return repo.findByDeportistaIdOrderByFechaLesionDescIdDesc(deportistaId).stream().map(l -> item(l, nombre, hoy)).toList();
     }
 

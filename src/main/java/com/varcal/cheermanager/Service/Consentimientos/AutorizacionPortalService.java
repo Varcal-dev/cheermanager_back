@@ -29,7 +29,7 @@ public class AutorizacionPortalService {
     /** Version del texto de autorizacion (seccion 4 del documento legal) que se muestra y se registra. */
     public static final String VERSION_TEXTO = "2026-11";
 
-    public record TipoEstado(Tipo tipo, boolean vigente) {
+    public record TipoEstado(Tipo tipo, boolean vigente, boolean desactualizado) {
     }
 
     public record Item(Integer deportistaId, String nombre, boolean menor, boolean puedeFirmar, String motivoNoPuede,
@@ -89,7 +89,12 @@ public class AutorizacionPortalService {
     }
 
     private void otorgarSiFalta(Integer personaId, Tipo tipo, Integer acudienteId, String obs) {
-        if (!consentimientos.tieneVigente(personaId, tipo)) {
+        boolean vigente = consentimientos.tieneVigente(personaId, tipo);
+        boolean viejo = vigente && consentimientos.desactualizado(personaId, tipo, VERSION_TEXTO);
+        if (viejo) {
+            consentimientos.reemplazarVigente(personaId, tipo, "Reemplazado por la version " + VERSION_TEXTO);
+        }
+        if (!vigente || viejo) {
             consentimientos.otorgar(new ConsentimientoService.OtorgarRequest(personaId, tipo, VERSION_TEXTO,
                     "DIGITAL", acudienteId, obs));
         }
@@ -117,7 +122,8 @@ public class AutorizacionPortalService {
         }
         List<TipoEstado> tipos = new ArrayList<>();
         for (Tipo t : Tipo.values()) {
-            tipos.add(new TipoEstado(t, consentimientos.tieneVigente(p.getId(), t)));
+            tipos.add(new TipoEstado(t, consentimientos.tieneVigente(p.getId(), t),
+                    consentimientos.desactualizado(p.getId(), t, VERSION_TEXTO)));
         }
         return new Item(d.getId(), p.getNombre() + " " + p.getApellidos(), menor, puede, motivo, VERSION_TEXTO, tipos);
     }
@@ -132,7 +138,9 @@ public class AutorizacionPortalService {
             deportistaRepository.findByPersonaId(u.getPersona().getId()).ifPresent(res::add);
         }
         if (ac != null) {
+            // Decision 2: el acudiente pierde el acceso cuando el deportista cumple 18 (firma el mismo).
             vinculoRepository.deportistasDeAcudiente(ac.getId()).stream()
+                    .filter(d -> !ConsentimientoService.esMayor(d.getPersona().getFechaNacimiento()))
                     .filter(d -> res.stream().noneMatch(x -> x.getId().equals(d.getId()))).forEach(res::add);
         }
         return res;

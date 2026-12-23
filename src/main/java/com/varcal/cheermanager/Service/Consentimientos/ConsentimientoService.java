@@ -149,6 +149,43 @@ public class ConsentimientoService {
     }
 
     /**
+     * Decision 5: revocar la autorizacion de datos de salud los oculta (historial medico, lesiones), no solo frena
+     * escrituras nuevas. Oculta si no hay autorizacion vigente Y (alguna fue revocada O el club exige la autorizacion).
+     * Un club que aun esta cargando autorizaciones (sin ninguna registrada y sin exigencia) sigue viendo sus datos.
+     */
+    public boolean saludOculta(Integer personaId) {
+        if (tieneVigente(personaId, Tipo.DATOS_SALUD)) {
+            return false;
+        }
+        return repo.existsByTitularIdAndTipoAndFechaRevocadoIsNotNull(personaId, Tipo.DATOS_SALUD) || exigenciaActiva();
+    }
+
+    /** Para filtros por lote (listados): true si el club exige la autorizacion de salud. */
+    public boolean exigenciaSaludActiva() {
+        return exigenciaActiva();
+    }
+
+    /**
+     * El consentimiento vigente (no revocado) existe pero se firmo con un texto anterior a {@code version}.
+     * Sigue siendo valido hasta que se revoque (el consentimiento en papel no caduca solo), pero el portal le
+     * pide al titular firmar de nuevo el texto actual.
+     */
+    public boolean desactualizado(Integer personaId, Tipo tipo, String version) {
+        return repo.findFirstByTitularIdAndTipoAndFechaRevocadoIsNull(personaId, tipo)
+                .map(c -> !version.equals(c.getVersionTexto())).orElse(false);
+    }
+
+    /** Cierra el consentimiento vigente por haberse firmado uno nuevo (V75 no admite dos vigentes). */
+    @Transactional
+    public void reemplazarVigente(Integer personaId, Tipo tipo, String motivo) {
+        repo.findFirstByTitularIdAndTipoAndFechaRevocadoIsNull(personaId, tipo).ifPresent(c -> {
+            c.setFechaRevocado(LocalDateTime.now());
+            c.setMotivoRevocacion(motivo);
+            repo.saveAndFlush(c);
+        });
+    }
+
+    /**
      * Llamado antes de guardar datos de salud. Con app.consentimientos.exigir-salud=true bloquea el
      * registro si no hay autorizacion vigente. Por defecto false para no frenar a un club que aun
      * esta cargando sus autorizaciones: activalo cuando el reporte de pendientes este en cero.
@@ -191,6 +228,11 @@ public class ConsentimientoService {
             throw new RuntimeException(
                     "No hay un consentimiento vigente para tratar datos de salud de esta persona. Registralo primero.");
         }
+    }
+
+    /** Con fecha de nacimiento conocida y 18 anos cumplidos. Sin fecha no se asume nada. */
+    public static boolean esMayor(LocalDate nacimiento) {
+        return nacimiento != null && !esMenor(nacimiento);
     }
 
     static boolean esMenor(LocalDate nacimiento) {

@@ -139,7 +139,10 @@ public class PortalService {
             deportistaRepository.findByPersonaId(u.getPersona().getId()).ifPresent(res::add);
         }
         acudienteRepository.findByUsuarioId(u.getId())
+                // Decision 2: al cumplir 18 el acudiente pierde el acceso; el deportista entra con su propia cuenta.
                 .ifPresent(a -> vinculoRepository.deportistasDeAcudiente(a.getId()).stream()
+                        .filter(d -> !com.varcal.cheermanager.Service.Consentimientos.ConsentimientoService
+                                .esMayor(d.getPersona().getFechaNacimiento()))
                         .filter(d -> res.stream().noneMatch(x -> x.getId().equals(d.getId()))).forEach(res::add));
         return res;
     }
