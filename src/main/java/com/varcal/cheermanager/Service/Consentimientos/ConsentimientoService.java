@@ -132,6 +132,21 @@ public class ConsentimientoService {
         return Resumen.de(repo.save(c));
     }
 
+    /** Revocatoria del titular (Ley 1581): cierra todas sus autorizaciones vigentes. Devuelve cuantas cerro. */
+    @Transactional
+    public int revocarTodas(Integer personaId, String motivo) {
+        int n = 0;
+        for (Consentimiento c : repo.findByTitularIdOrderByFechaOtorgadoDesc(personaId)) {
+            if (c.getFechaRevocado() == null) {
+                c.setFechaRevocado(LocalDateTime.now());
+                c.setMotivoRevocacion(motivo);
+                repo.save(c);
+                n++;
+            }
+        }
+        return n;
+    }
+
     public List<Resumen> listarDePersona(Integer personaId) {
         return repo.findByTitularIdOrderByFechaOtorgadoDesc(personaId).stream().map(Resumen::de).toList();
     }

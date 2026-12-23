@@ -9,4 +9,7 @@ import com.varcal.cheermanager.Models.Legal.SolicitudTitular;
 
 public interface SolicitudTitularRepository extends JpaRepository<SolicitudTitular, Integer> {
     List<SolicitudTitular> findAllByOrderByFechaRecepcionDescIdDesc();
+
+    /** Las que radico un usuario desde el portal (el titular solo ve las suyas). */
+    List<SolicitudTitular> findByRegistradaPorAndCanalOrderByFechaRecepcionDescIdDesc(Integer registradaPor, String canal);
 }

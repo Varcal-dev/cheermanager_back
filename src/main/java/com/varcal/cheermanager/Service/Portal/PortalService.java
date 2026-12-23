@@ -147,6 +147,36 @@ public class PortalService {
         return res;
     }
 
+    private com.varcal.cheermanager.Service.Legal.SolicitudTitularService solicitudes;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSolicitudes(com.varcal.cheermanager.Service.Legal.SolicitudTitularService s) {
+        this.solicitudes = s;
+    }
+
+    /**
+     * Habeas data desde el portal: el titular (o su acudiente, por un menor a cargo) radica consulta, reclamo,
+     * actualizacion, supresion o revocatoria. Queda con canal PORTAL y los mismos plazos legales.
+     */
+    public com.varcal.cheermanager.Service.Legal.SolicitudTitularService.Vista radicarSolicitud(
+            com.varcal.cheermanager.Models.Legal.SolicitudTitular.Tipo tipo, String descripcion, Integer deportistaId) {
+        Usuario u = usuario();
+        Persona titular;
+        if (deportistaId != null) {
+            titular = propio(deportistaId, u).getPersona();
+        } else {
+            titular = u.getPersona();
+        }
+        String nombre = u.getPersona() != null ? u.getPersona().getNombre() + " " + u.getPersona().getApellidos()
+                : u.getUsername();
+        return solicitudes.registrarDesdePortal(tipo, descripcion, titular == null ? null : titular.getId(), nombre,
+                u.getEmail(), u.getId());
+    }
+
+    public List<com.varcal.cheermanager.Service.Legal.SolicitudTitularService.Vista> misSolicitudes() {
+        return solicitudes.deUsuario(usuario().getId());
+    }
+
     /** Devuelve el deportista SOLO si es del usuario autenticado; si no, el mismo error que si no existiera. */
     private Deportista propio(Integer deportistaId) {
         return propio(deportistaId, usuario());
