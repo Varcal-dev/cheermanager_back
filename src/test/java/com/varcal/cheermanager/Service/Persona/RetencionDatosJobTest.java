@@ -38,8 +38,7 @@ class RetencionDatosJobTest {
         int[] r = new RetencionDatosJob(jdbc, lookup, lock, 24, 12).purgar(ahora);
 
         assertArrayEquals(new int[] { 5012, 0 }, r);
-        verify(jdbc).update(contains("FROM auditoria"), eq(2), eq(ahora.minusMonths(24)));
-        verify(jdbc, times(2)).update(contains("FROM auditoria"), eq(2), any(LocalDateTime.class));
+        verify(jdbc, times(2)).update(contains("FROM auditoria"), eq(2), eq(ahora.minusMonths(24)));
         verify(jdbc).update(contains("FROM log_acceso"), eq(2), eq(ahora.minusMonths(12)));
     }
 
