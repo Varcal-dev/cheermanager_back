@@ -209,6 +209,24 @@ class MySqlRealIT {
         assertIndice("asistencias", "idx_asistencias_club_deportista_fecha", List.of("club_id", "deportista_id", "fecha"));
     }
 
+    @Test
+    void v75PoneLaUnicidadEnLaBaseDeDatos() {
+        assertUnico("evaluaciones", "uk_evaluacion_deportista_criterio_fecha",
+                List.of("club_id", "deportista_id", "criterio_id", "fecha"));
+        assertUnico("usuarios", "uk_usuarios_persona", List.of("persona_id"));
+        assertUnico("grupo_entrenador", "uk_ge_activa",
+                List.of("club_id", "grupo_entrenamiento_id", "entrenador_id", "activa_clave"));
+        assertUnico("consentimientos", "uk_consent_vigente", List.of("club_id", "titular_id", "tipo", "vigente_clave"));
+        assertUnico("wompi_transacciones", "uk_wompi_id", List.of("wompi_id"));
+    }
+
+    private void assertUnico(String tabla, String indice, List<String> columnas) {
+        assertIndice(tabla, indice, columnas);
+        assertEquals(0, jdbc.queryForObject("SELECT MIN(non_unique) FROM information_schema.statistics "
+                + "WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?", Integer.class, tabla, indice),
+                "el indice " + indice + " debe ser UNIQUE");
+    }
+
     private void assertIndice(String tabla, String indice, List<String> columnas) {
         assertEquals(columnas, jdbc.queryForList(
                 "SELECT column_name FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = ? "
