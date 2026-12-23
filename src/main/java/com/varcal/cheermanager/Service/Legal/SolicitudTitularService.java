@@ -33,6 +33,18 @@ public class SolicitudTitularService {
 
     private final SolicitudTitularRepository repo;
     private final PersonaRepository personaRepository;
+    private com.varcal.cheermanager.Service.Consentimientos.ConsentimientoService consentimientos;
+    private com.varcal.cheermanager.Service.Persona.AnonimizacionService anonimizacion;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setConsentimientos(com.varcal.cheermanager.Service.Consentimientos.ConsentimientoService c) {
+        this.consentimientos = c;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setAnonimizacion(com.varcal.cheermanager.Service.Persona.AnonimizacionService a) {
+        this.anonimizacion = a;
+    }
 
     public SolicitudTitularService(SolicitudTitularRepository repo, PersonaRepository personaRepository) {
         this.repo = repo;
@@ -89,6 +101,83 @@ public class SolicitudTitularService {
         e.setFechaLimite(DiasHabiles.sumar(recibida, diasPlazo(s.tipo())));
         e.setRegistradaPor(usuarioId);
         return vista(repo.save(e), hoy);
+    }
+
+    /** Dias habiles para considerar una solicitud "por vencer". */
+    static final int DIAS_AVISO = 3;
+
+    public record Resumen(int abiertas, int vencidas, int porVencer) {
+    }
+
+    /** Aviso de vencimiento: cuantas siguen sin responder, cuantas ya vencieron y cuantas vencen en 3 dias habiles. */
+    public Resumen resumen() {
+        LocalDate hoy = hoy();
+        int abiertas = 0, vencidas = 0, porVencer = 0;
+        for (SolicitudTitular e : repo.findAllByOrderByFechaRecepcionDescIdDesc()) {
+            if (e.getEstado() == Estado.RESPONDIDA) continue;
+            abiertas++;
+            if (hoy.isAfter(e.getFechaLimite())) vencidas++;
+            else if (DiasHabiles.restantes(hoy, e.getFechaLimite()) <= DIAS_AVISO) porVencer++;
+        }
+        return new Resumen(abiertas, vencidas, porVencer);
+    }
+
+    /**
+     * El titular radica su solicitud desde el portal (canal PORTAL). La persona es la suya o la del deportista que
+     * tiene a cargo; solo ve las que radico el mismo usuario.
+     */
+    @Transactional
+    public Vista registrarDesdePortal(Tipo tipo, String descripcion, Integer personaId, String nombre,
+            String contacto, int usuarioId) {
+        if (personaId == null) {
+            throw new IllegalArgumentException("Tu cuenta no esta asociada a una persona: escribe al club");
+        }
+        return registrar(new Solicitud(tipo, nombre, null, contacto, personaId, "PORTAL", descripcion, null), usuarioId);
+    }
+
+    public List<Vista> deUsuario(int usuarioId) {
+        LocalDate hoy = hoy();
+        return repo.findByRegistradaPorAndCanalOrderByFechaRecepcionDescIdDesc(usuarioId, "PORTAL").stream()
+                .map(e -> vista(e, hoy)).toList();
+    }
+
+    /**
+     * REVOCATORIA ejecutable: cierra las autorizaciones vigentes de la persona y deja la solicitud respondida.
+     * La respuesta es obligatoria como en responder(), pero se completa con lo ejecutado.
+     */
+    @Transactional
+    public Vista ejecutarRevocatoria(Integer id, String respuesta, int usuarioId) {
+        SolicitudTitular e = buscar(id);
+        exigirEjecutable(e, Tipo.REVOCATORIA);
+        if (consentimientos == null) throw new IllegalStateException("Consentimientos no disponible");
+        int n = consentimientos.revocarTodas(e.getPersonaId(), "Revocatoria del titular, solicitud #" + e.getId());
+        String r = (respuesta == null || respuesta.isBlank() ? "Se atendio la revocatoria." : respuesta.trim())
+                + " Autorizaciones revocadas: " + n + ".";
+        return responder(id, r, usuarioId);
+    }
+
+    /** SUPRESION ejecutable: anonimiza al titular (con las mismas barreras de AnonimizacionService). */
+    @Transactional
+    public Vista ejecutarSupresion(Integer id, String respuesta, String confirmacion, int usuarioId) {
+        SolicitudTitular e = buscar(id);
+        exigirEjecutable(e, Tipo.SUPRESION);
+        if (anonimizacion == null) throw new IllegalStateException("Anonimizacion no disponible");
+        anonimizacion.anonimizar(e.getPersonaId(), new com.varcal.cheermanager.Service.Persona.AnonimizacionService
+                .Solicitud("Solicitud de supresion del titular #" + e.getId(), confirmacion), usuarioId);
+        String r = (respuesta == null || respuesta.isBlank() ? "Se atendio la supresion de los datos." : respuesta.trim());
+        return responder(id, r, usuarioId);
+    }
+
+    private static void exigirEjecutable(SolicitudTitular e, Tipo esperado) {
+        if (e.getTipo() != esperado) {
+            throw new IllegalStateException("Esta accion solo aplica a solicitudes de tipo " + esperado);
+        }
+        if (e.getEstado() == Estado.RESPONDIDA) {
+            throw new IllegalStateException("La solicitud ya fue respondida");
+        }
+        if (e.getPersonaId() == null) {
+            throw new IllegalStateException("La solicitud no tiene persona asociada: vinculala antes de ejecutarla");
+        }
     }
 
     public List<Vista> listar(Estado estado) {

@@ -57,6 +57,26 @@ public class SolicitudTitularController {
         return ejecutar(200, () -> service.responder(id, body.get("respuesta"), usuario()));
     }
 
+    @GetMapping("/resumen")
+    @RequiresPermission("ver_consentimientos")
+    public SolicitudTitularService.Resumen resumen() {
+        return service.resumen();
+    }
+
+    /** Body: {"respuesta": "..."} opcional. Revoca todas las autorizaciones vigentes de la persona. */
+    @PostMapping("/{id}/ejecutar-revocatoria")
+    @RequiresPermission("gestionar_consentimientos")
+    public ResponseEntity<?> ejecutarRevocatoria(@PathVariable Integer id, @RequestBody(required = false) Map<String, String> body) {
+        return ejecutar(200, () -> service.ejecutarRevocatoria(id, body == null ? null : body.get("respuesta"), usuario()));
+    }
+
+    /** Body: {"confirmacion": "ANONIMIZAR", "respuesta": "..."}. Irreversible; exige el permiso de anonimizar. */
+    @PostMapping("/{id}/ejecutar-supresion")
+    @RequiresPermission("anonimizar_titular")
+    public ResponseEntity<?> ejecutarSupresion(@PathVariable Integer id, @RequestBody Map<String, String> body) {
+        return ejecutar(200, () -> service.ejecutarSupresion(id, body.get("respuesta"), body.get("confirmacion"), usuario()));
+    }
+
     private static int usuario() {
         return AuthenticatedUserUtil.getCurrentUserId().intValue();
     }

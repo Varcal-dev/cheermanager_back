@@ -37,7 +37,9 @@ class SolicitudTitularServiceTest {
                         return s;
                     })
                     .on("findById", a -> guardadas.stream().filter(s -> s.getId().equals(a[0])).findFirst())
-                    .on("findAllByOrderByFechaRecepcionDescIdDesc", a -> guardadas)),
+                    .on("findAllByOrderByFechaRecepcionDescIdDesc", a -> guardadas)
+                    .on("findByRegistradaPorAndCanalOrderByFechaRecepcionDescIdDesc", a -> guardadas.stream()
+                            .filter(x -> x.getRegistradaPor().equals(a[0]) && x.getCanal().equals(a[1])).toList())),
             Fakes.proxy(PersonaRepository.class, new Repo()
                     .on("findById", a -> a[0].equals(5) ? Optional.of(new Persona()) : Optional.empty()))) {
         @Override
@@ -140,5 +142,83 @@ class SolicitudTitularServiceTest {
         assertEquals(Boolean.TRUE, r.respondidaEnPlazo());
         assertEquals(1, service.listar(Estado.RESPONDIDA).size());
         assertEquals(0, service.listar(Estado.RECIBIDA).size());
+    }
+
+    Solicitud de(Tipo tipo, Integer personaId) {
+        return new Solicitud(tipo, "Ana Perez", "123", "ana@x.co", personaId, "correo", "Solicitud del titular de prueba", null);
+    }
+
+    @Test
+    void revocatoriaEjecutadaRevocaLasAutorizacionesYResponde() {
+        reiniciar();
+        var consent = org.mockito.Mockito.mock(com.varcal.cheermanager.Service.Consentimientos.ConsentimientoService.class);
+        org.mockito.Mockito.when(consent.revocarTodas(org.mockito.ArgumentMatchers.eq(5), org.mockito.ArgumentMatchers.anyString())).thenReturn(2);
+        service.setConsentimientos(consent);
+        Vista v = service.registrar(de(Tipo.REVOCATORIA, 5), 1);
+        Vista r = service.ejecutarRevocatoria(v.id(), null, 1);
+        assertEquals(Estado.RESPONDIDA, r.estado());
+        assertTrue(r.respuesta().contains("2"));
+        assertThrows(IllegalStateException.class, () -> service.ejecutarRevocatoria(v.id(), null, 1)); // ya respondida
+    }
+
+    @Test
+    void soloSeEjecutaElTipoQueCorrespondeYConPersona() {
+        reiniciar();
+        service.setConsentimientos(org.mockito.Mockito.mock(com.varcal.cheermanager.Service.Consentimientos.ConsentimientoService.class));
+        Vista consulta = service.registrar(de(Tipo.CONSULTA, 5), 1);
+        assertThrows(IllegalStateException.class, () -> service.ejecutarRevocatoria(consulta.id(), null, 1));
+        Vista sinPersona = service.registrar(de(Tipo.REVOCATORIA, null), 1);
+        assertThrows(IllegalStateException.class, () -> service.ejecutarRevocatoria(sinPersona.id(), null, 1));
+    }
+
+    @Test
+    void supresionEjecutadaAnonimizaConLaConfirmacionYResponde() {
+        reiniciar();
+        var anon = org.mockito.Mockito.mock(com.varcal.cheermanager.Service.Persona.AnonimizacionService.class);
+        service.setAnonimizacion(anon);
+        Vista v = service.registrar(de(Tipo.SUPRESION, 5), 1);
+        Vista r = service.ejecutarSupresion(v.id(), "Listo", "ANONIMIZAR", 9);
+        assertEquals(Estado.RESPONDIDA, r.estado());
+        org.mockito.Mockito.verify(anon).anonimizar(org.mockito.ArgumentMatchers.eq(5),
+                org.mockito.ArgumentMatchers.argThat(x -> "ANONIMIZAR".equals(x.confirmacion()) && x.motivo().contains("#" + v.id())),
+                org.mockito.ArgumentMatchers.eq(9));
+    }
+
+    @Test
+    void siLaAnonimizacionSeNiegaLaSolicitudSigueAbierta() {
+        reiniciar();
+        var anon = org.mockito.Mockito.mock(com.varcal.cheermanager.Service.Persona.AnonimizacionService.class);
+        org.mockito.Mockito.when(anon.anonimizar(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any())).thenThrow(new IllegalStateException("Primero retira al deportista"));
+        service.setAnonimizacion(anon);
+        Vista v = service.registrar(de(Tipo.SUPRESION, 5), 1);
+        assertThrows(IllegalStateException.class, () -> service.ejecutarSupresion(v.id(), null, "ANONIMIZAR", 9));
+        assertEquals(Estado.RECIBIDA, guardadas.get(0).getEstado());
+    }
+
+    @Test
+    void resumenContaVencidasYPorVencer() {
+        reiniciar();
+        service.registrar(de(Tipo.CONSULTA, 5), 1);            // limite 12-nov-2026
+        hoy = LocalDate.of(2026, 11, 10);                       // 2 dias habiles restantes: por vencer
+        service.registrar(de(Tipo.RECLAMO, 5), 1);              // recien radicada: lejos
+        var r = service.resumen();
+        assertEquals(2, r.abiertas());
+        assertEquals(1, r.porVencer());
+        assertEquals(0, r.vencidas());
+        hoy = LocalDate.of(2026, 11, 20);
+        assertEquals(1, service.resumen().vencidas());
+    }
+
+    @Test
+    void desdeElPortalQuedaConCanalPortalYSoloLaVeSuAutor() {
+        reiniciar();
+        service.registrarDesdePortal(Tipo.CONSULTA, "Que datos tienen de mi hija", 5, "Ana Perez", "ana@x.co", 40);
+        service.registrarDesdePortal(Tipo.RECLAMO, "Reclamo de otra persona", 5, "Luis", null, 41);
+        var mias = service.deUsuario(40);
+        assertEquals(1, mias.size());
+        assertEquals("PORTAL", mias.get(0).canal());
+        assertThrows(IllegalArgumentException.class,
+                () -> service.registrarDesdePortal(Tipo.CONSULTA, "sin persona asociada", null, "Ana Perez", null, 40));
     }
 }

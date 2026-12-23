@@ -29,6 +29,27 @@ public class PortalController {
         this.service = service;
     }
 
+    public record NuevaSolicitudTitular(
+            @jakarta.validation.constraints.NotNull(message = "Indica el tipo de solicitud") com.varcal.cheermanager.Models.Legal.SolicitudTitular.Tipo tipo,
+            @jakarta.validation.constraints.NotBlank(message = "Describe tu solicitud")
+            @jakarta.validation.constraints.Size(max = 2000, message = "La descripcion admite maximo 2000 caracteres") String descripcion,
+            Integer deportistaId) {
+    }
+
+    @PostMapping("/solicitudes-titular")
+    @RequiresPermission("acceder_portal")
+    public org.springframework.http.ResponseEntity<?> radicarSolicitud(
+            @jakarta.validation.Valid @RequestBody NuevaSolicitudTitular body) {
+        return org.springframework.http.ResponseEntity.status(201)
+                .body(service.radicarSolicitud(body.tipo(), body.descripcion(), body.deportistaId()));
+    }
+
+    @GetMapping("/solicitudes-titular")
+    @RequiresPermission("acceder_portal")
+    public java.util.List<com.varcal.cheermanager.Service.Legal.SolicitudTitularService.Vista> misSolicitudes() {
+        return service.misSolicitudes();
+    }
+
     @GetMapping("/yo")
     @RequiresPermission("acceder_portal")
     public MiPerfil yo() {
