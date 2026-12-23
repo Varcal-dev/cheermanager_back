@@ -201,4 +201,52 @@ class ConsentimientoServiceTest {
             TenantContext.clear();
         }
     }
+
+    @Test
+    void revocarSaludLaOcultaPeroSinNingunaAutorizacionRegistradaSeVe() {
+        TenantContext.set(2);
+        try {
+            Club club = new Club();
+            club.setId(2);
+            when(clubes.findById(2)).thenReturn(Optional.of(club));
+            when(repo.existsByTitularIdAndTipoAndFechaRevocadoIsNull(10, Tipo.DATOS_SALUD)).thenReturn(false);
+            when(repo.existsByTitularIdAndTipoAndFechaRevocadoIsNotNull(10, Tipo.DATOS_SALUD)).thenReturn(false);
+            assertFalse(service.saludOculta(10)); // club que aun carga autorizaciones
+
+            when(repo.existsByTitularIdAndTipoAndFechaRevocadoIsNotNull(10, Tipo.DATOS_SALUD)).thenReturn(true);
+            assertTrue(service.saludOculta(10)); // revocada
+
+            when(repo.existsByTitularIdAndTipoAndFechaRevocadoIsNull(10, Tipo.DATOS_SALUD)).thenReturn(true);
+            assertFalse(service.saludOculta(10)); // firmo de nuevo
+        } finally {
+            TenantContext.clear();
+        }
+    }
+
+    @Test
+    void conLaExigenciaActivaSinAutorizacionSeOculta() {
+        ConsentimientoService estricto = new ConsentimientoService(repo, personas, acudientes, vinculos, clubes, true);
+        when(repo.existsByTitularIdAndTipoAndFechaRevocadoIsNull(11, Tipo.DATOS_SALUD)).thenReturn(false);
+        assertTrue(estricto.saludOculta(11));
+    }
+
+    @Test
+    void unConsentimientoDeOtraVersionSeMarcaDesactualizado() {
+        Consentimiento c = new Consentimiento();
+        c.setVersionTexto("2026-01");
+        when(repo.findFirstByTitularIdAndTipoAndFechaRevocadoIsNull(10, Tipo.IMAGEN)).thenReturn(Optional.of(c));
+        assertTrue(service.desactualizado(10, Tipo.IMAGEN, "2026-11"));
+        assertFalse(service.desactualizado(10, Tipo.IMAGEN, "2026-01"));
+        assertFalse(service.desactualizado(10, Tipo.DATOS_SALUD, "2026-11"));
+    }
+
+    @Test
+    void reemplazarVigenteLoRevocaConMotivo() {
+        Consentimiento c = new Consentimiento();
+        when(repo.findFirstByTitularIdAndTipoAndFechaRevocadoIsNull(10, Tipo.IMAGEN)).thenReturn(Optional.of(c));
+        service.reemplazarVigente(10, Tipo.IMAGEN, "nueva version");
+        assertNotNull(c.getFechaRevocado());
+        assertEquals("nueva version", c.getMotivoRevocacion());
+        verify(repo).saveAndFlush(c);
+    }
 }

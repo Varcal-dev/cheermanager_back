@@ -16,6 +16,11 @@ public interface ConsentimientoRepository extends JpaRepository<Consentimiento, 
 
     boolean existsByAcudienteId(Integer acudienteId);
 
+    /** Hubo al menos un consentimiento de ese tipo y fue revocado (con o sin uno nuevo despues). */
+    boolean existsByTitularIdAndTipoAndFechaRevocadoIsNotNull(Integer titularId, Tipo tipo);
+
+    java.util.Optional<Consentimiento> findFirstByTitularIdAndTipoAndFechaRevocadoIsNull(Integer titularId, Tipo tipo);
+
     List<Consentimiento> findByTitularIdOrderByFechaOtorgadoDesc(Integer titularId);
 
     /** Deportistas sin un consentimiento vigente (no revocado) de ese tipo. */

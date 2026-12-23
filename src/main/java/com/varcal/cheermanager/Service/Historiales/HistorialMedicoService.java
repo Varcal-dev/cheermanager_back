@@ -72,6 +72,9 @@ public class HistorialMedicoService {
     }
 
     public Page<HistorialMedicoDTO> obtenerHistorialMedicoPorPersona(Integer personaId, Pageable pageable) {
+        if (consentimientoService.saludOculta(personaId)) {
+            return Page.empty(pageable);
+        }
         Page<HistorialMedico> page = historialMedicoRepository.findByPersonaId(personaId, pageable);
         return page.map(this::convertToDTO);
     }
@@ -105,11 +108,40 @@ public class HistorialMedicoService {
                     cb.like(cb.lower(root.get("descripcion")), like)));
         }
 
+        spec = spec.and(soloConSaludVisible());
         return historialMedicoRepository.findAll(spec, pageable).map(this::convertToDTO);
     }
 
+    /**
+     * Decision 5: no salen los registros de quien revoco su autorizacion de salud (ni, si el club la exige, de quien
+     * no la tiene). Subconsultas sobre consentimientos para que la paginacion siga siendo correcta.
+     */
+    private Specification<HistorialMedico> soloConSaludVisible() {
+        boolean exige = consentimientoService.exigenciaSaludActiva();
+        return (root, query, cb) -> {
+            jakarta.persistence.criteria.Subquery<Integer> vigente = query.subquery(Integer.class);
+            jakarta.persistence.criteria.Root<com.varcal.cheermanager.Models.Consentimientos.Consentimiento> v =
+                    vigente.from(com.varcal.cheermanager.Models.Consentimientos.Consentimiento.class);
+            vigente.select(v.get("id")).where(cb.equal(v.get("titular"), root.get("persona")),
+                    cb.equal(v.get("tipo"), com.varcal.cheermanager.Models.Consentimientos.Consentimiento.Tipo.DATOS_SALUD),
+                    cb.isNull(v.get("fechaRevocado")));
+            if (exige) {
+                return cb.exists(vigente);
+            }
+            jakarta.persistence.criteria.Subquery<Integer> revocado = query.subquery(Integer.class);
+            jakarta.persistence.criteria.Root<com.varcal.cheermanager.Models.Consentimientos.Consentimiento> r =
+                    revocado.from(com.varcal.cheermanager.Models.Consentimientos.Consentimiento.class);
+            revocado.select(r.get("id")).where(cb.equal(r.get("titular"), root.get("persona")),
+                    cb.equal(r.get("tipo"), com.varcal.cheermanager.Models.Consentimientos.Consentimiento.Tipo.DATOS_SALUD),
+                    cb.isNotNull(r.get("fechaRevocado")));
+            return cb.or(cb.exists(vigente), cb.not(cb.exists(revocado)));
+        };
+    }
+
     public Optional<HistorialMedicoDTO> obtenerHistorialMedicoPorId(Integer id) {
-        return historialMedicoRepository.findById(id).map(this::convertToDTO);
+        return historialMedicoRepository.findById(id)
+                .filter(h -> !consentimientoService.saludOculta(h.getPersona().getId()))
+                .map(this::convertToDTO);
     }
 
     public HistorialMedicoDTO actualizarHistorialMedico(Integer id, HistorialMedicoDTO dto) {
@@ -148,6 +180,9 @@ public class HistorialMedicoService {
     }
 
     public boolean tieneCondicionActiva(Integer personaId) {
+        if (consentimientoService.saludOculta(personaId)) {
+            return false;
+        }
         LocalDate hace30Dias = com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy().minusDays(30);
         List<HistorialMedico> recientes = historialMedicoRepository
                 .findByPersonaIdAndFechaRegistroAfterAndGravedadIsNotNull(personaId, hace30Dias);

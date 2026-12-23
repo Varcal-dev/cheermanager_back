@@ -37,6 +37,20 @@ class AutorizacionPortalServiceTest {
         @Override
         public boolean tieneVigente(Integer personaId, Tipo tipo) { return vigentes.contains(personaId + ":" + tipo); }
 
+        final Set<String> viejos = new HashSet<>();
+
+        @Override
+        public boolean desactualizado(Integer personaId, Tipo tipo, String version) { return viejos.contains(personaId + ":" + tipo); }
+
+        @Override
+        public void reemplazarVigente(Integer personaId, Tipo tipo, String motivo) {
+            vigentes.remove(personaId + ":" + tipo);
+            viejos.remove(personaId + ":" + tipo);
+            reemplazados.add(personaId + ":" + tipo);
+        }
+
+        final List<String> reemplazados = new ArrayList<>();
+
         @Override
         public Resumen otorgar(OtorgarRequest req) {
             otorgados.add(req);
@@ -185,6 +199,27 @@ class AutorizacionPortalServiceTest {
         AutorizacionPortalService s = servicio();
         menor.setFechaNacimiento(null);
         assertFalse(s.mias(10).get(0).puedeFirmar());
+        assertThrows(IllegalArgumentException.class,
+                () -> s.firmar(10, 1, new AutorizacionPortalService.Firma(true, true, true), null));
+    }
+
+    @Test
+    void version_vieja_se_reemplaza_al_firmar_de_nuevo_en_vez_de_duplicar() {
+        AutorizacionPortalService s = servicio();
+        consent.vigentes.add("100:" + Tipo.TRATAMIENTO_DATOS);
+        consent.viejos.add("100:" + Tipo.TRATAMIENTO_DATOS);
+        assertTrue(s.mias(10).get(0).tipos().stream().anyMatch(t -> t.tipo() == Tipo.TRATAMIENTO_DATOS && t.desactualizado()));
+        s.firmar(10, 1, new AutorizacionPortalService.Firma(true, false, false), null);
+        assertEquals(List.of("100:" + Tipo.TRATAMIENTO_DATOS), consent.reemplazados);
+        assertEquals(1, consent.otorgados.size());
+    }
+
+    @Test
+    void el_acudiente_pierde_el_acceso_cuando_el_deportista_cumple_18() {
+        AutorizacionPortalService s = servicio();
+        assertEquals(1, s.mias(10).size());
+        menor.setFechaNacimiento(com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy().minusYears(18));
+        assertTrue(s.mias(10).isEmpty());
         assertThrows(IllegalArgumentException.class,
                 () -> s.firmar(10, 1, new AutorizacionPortalService.Firma(true, true, true), null));
     }

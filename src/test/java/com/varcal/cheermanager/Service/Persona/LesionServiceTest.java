@@ -34,6 +34,7 @@ class LesionServiceTest {
     final List<LesionSeguimiento> notas = new ArrayList<>();
     final List<Deportista> deportistas = new ArrayList<>();
     boolean sinConsentimiento = false;
+    final java.util.Set<Integer> ocultas = new java.util.HashSet<>();
 
     final LesionService service = new LesionService(
             Fakes.proxy(LesionRepository.class, new Repo()
@@ -53,13 +54,14 @@ class LesionServiceTest {
             null) {
         @Override protected LocalDate hoy() { return hoy; }
         @Override protected LocalDateTime ahora() { return LocalDateTime.of(2026, 11, 9, 10, 0); }
+        @Override protected boolean saludOcultaPersona(Integer personaId) { return ocultas.contains(personaId); }
         @Override protected void exigirSalud(Integer personaId) {
             if (sinConsentimiento) throw new RuntimeException("No hay un consentimiento vigente para tratar datos de salud");
         }
     };
 
     void reiniciar() {
-        lesiones.clear(); notas.clear(); deportistas.clear(); sinConsentimiento = false;
+        lesiones.clear(); notas.clear(); deportistas.clear(); ocultas.clear(); sinConsentimiento = false;
         for (int id = 1; id <= 2; id++) {
             Persona p = new Persona(); p.setId(100 + id); p.setNombre("Dep" + id); p.setApellidos("Ape");
             EstadoPersona e = new EstadoPersona(); e.setEstado("Activo");
@@ -162,5 +164,19 @@ class LesionServiceTest {
         service.seguimiento(1, nota("Mejora", Estado.EN_RETORNO, null), 7);
         assertEquals(Restriccion.MODIFICADO, service.restriccionVigente(1));
         assertEquals(2, service.candidatos().size());
+    }
+
+    @Test
+    void salud_revocada_oculta_las_lesiones_del_deportista() {
+        reiniciar();
+        service.registrar(1, leve(), 7);
+        service.registrar(2, leve(), 7);
+        assertEquals(2, service.listar(true).items().size());
+        ocultas.add(101); // persona del deportista 1 revoco su autorizacion de salud
+        assertEquals(1, service.listar(true).items().size());
+        assertEquals(2, service.listar(true).items().get(0).deportistaId());
+        assertTrue(service.historial(1).isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> service.detalle(1));
+        assertNotNull(service.detalle(2));
     }
 }
