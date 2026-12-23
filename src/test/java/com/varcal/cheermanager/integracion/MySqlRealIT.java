@@ -209,6 +209,19 @@ class MySqlRealIT {
         assertIndice("asistencias", "idx_asistencias_club_deportista_fecha", List.of("club_id", "deportista_id", "fecha"));
     }
 
+    @Test
+    void v76PoneLosChecksDeDineroYLosIndicesDeFacturas() {
+        List<String> checks = jdbc.queryForList("SELECT constraint_name FROM information_schema.table_constraints "
+                + "WHERE table_schema = DATABASE() AND constraint_type = 'CHECK' AND enforced = 'YES'", String.class);
+        for (String esperado : List.of("ck_pagos_monto", "ck_pagos_estado", "ck_facturas_total", "ck_movimientos_monto",
+                "ck_movimientos_tipo", "ck_obligaciones_montos", "ck_obligaciones_aprobacion",
+                "ck_pagos_aplicaciones_monto", "ck_pagos_tercero_monto")) {
+            assertTrue(checks.contains(esperado), "falta el CHECK " + esperado);
+        }
+        assertIndice("facturas", "idx_facturas_club_fecha", List.of("club_id", "fecha_emision"));
+        assertIndice("facturas", "idx_facturas_club_anulada", List.of("club_id", "anulada"));
+    }
+
     private void assertIndice(String tabla, String indice, List<String> columnas) {
         assertEquals(columnas, jdbc.queryForList(
                 "SELECT column_name FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = ? "
