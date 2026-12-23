@@ -42,8 +42,9 @@ import com.varcal.cheermanager.security.AutorizacionCache;
  * anonimizar a uno mismo; exige motivo y la palabra de confirmacion. Los acudientes vinculados SOLO a este
  * deportista tambien se anonimizan (los que tienen otro deportista a cargo se dejan intactos).
  *
- * Fuera de alcance (tratar aparte): textos libres (observaciones, notificaciones), registros de acceso y de
- * auditoria, fotos ya subidas al disco y copias de seguridad existentes (se renuevan con su rotacion).
+ * Las tablas satelite (contactos, lesiones, documentos, solicitudes, accesos, auditoria) las limpia
+ * AnonimizacionRestosService; la foto se borra del disco. Fuera de alcance: textos libres de otras tablas
+ * (observaciones) y copias de seguridad existentes (se renuevan con su rotacion).
  */
 @Service
 public class AnonimizacionService {
@@ -90,6 +91,20 @@ public class AnonimizacionService {
         this.ventaRepository = ventaRepository;
     }
 
+    // Opcionales (las pruebas arman el servicio a mano): limpieza de tablas satelite y borrado de la foto del disco.
+    private AnonimizacionRestosService restos;
+    private FotoDeportistaService fotos;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRestos(AnonimizacionRestosService restos) {
+        this.restos = restos;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setFotos(FotoDeportistaService fotos) {
+        this.fotos = fotos;
+    }
+
     @Transactional
     public Resultado anonimizar(Integer personaId, Solicitud req, Integer usuarioEjecutorId) {
         if (req == null || req.motivo() == null || req.motivo().trim().length() < 5) {
@@ -115,6 +130,22 @@ public class AnonimizacionService {
         }
         exigirSinSaldoPendiente(personaId);
 
+        // Huellas del titular, reunidas ANTES de neutralizarlas: sirven para encontrarlo en otras tablas.
+        java.util.Set<Integer> usuarioIds = new java.util.HashSet<>();
+        java.util.Set<Integer> acudienteIds = new java.util.HashSet<>();
+        java.util.Set<String> correos = new java.util.HashSet<>();
+        java.util.Set<String> telefonos = new java.util.HashSet<>();
+        java.util.Set<String> documentos = new java.util.HashSet<>();
+        if (p.getTelefono() != null) {
+            telefonos.add(p.getTelefono());
+        }
+        userRepository.findByPersona(p).ifPresent(u -> {
+            usuarioIds.add(u.getId());
+            if (u.getEmail() != null) {
+                correos.add(u.getEmail());
+            }
+        });
+
         // 1) Persona
         p.setNombre(NOMBRE_ANONIMO);
         p.setApellidos("#" + p.getId());
@@ -132,6 +163,15 @@ public class AnonimizacionService {
                 venta.setNombreCompradorExterno(NOMBRE_ANONIMO + " #" + p.getId());
                 venta.setContactoCompradorExterno(null);
                 ventaRepository.save(venta);
+            }
+        }
+
+        // La foto se borra del disco ANTES de vaciar la referencia (despues ya no se sabria cual era).
+        if (fotos != null) {
+            try {
+                fotos.eliminarFotoDeportista(d.getId());
+            } catch (Exception e) {
+                // la foto puede no existir; no debe impedir la anonimizacion
             }
         }
 
@@ -164,6 +204,24 @@ public class AnonimizacionService {
             List<Deportista> aCargo = vinculoRepository.deportistasDeAcudiente(a.getId());
             boolean soloEste = aCargo.stream().allMatch(x -> x.getId().equals(d.getId()));
             if (soloEste && !"Acudiente anonimizado".equals(a.getNombre())) {
+                acudienteIds.add(a.getId());
+                if (a.getNumeroDocumento() != null) {
+                    documentos.add(a.getNumeroDocumento());
+                }
+                if (a.getEmail() != null) {
+                    correos.add(a.getEmail());
+                }
+                if (a.getTelefono() != null) {
+                    telefonos.add(a.getTelefono());
+                }
+                if (a.getUsuarioId() != null) {
+                    usuarioIds.add(a.getUsuarioId());
+                    userRepository.findById(a.getUsuarioId().longValue()).ifPresent(u -> {
+                        if (u.getEmail() != null) {
+                            correos.add(u.getEmail());
+                        }
+                    });
+                }
                 a.setNombre("Acudiente anonimizado");
                 a.setApellidos("#" + a.getId());
                 a.setNumeroDocumento("ANON-A" + a.getId());
@@ -180,6 +238,12 @@ public class AnonimizacionService {
                 }
                 acudientes++;
             }
+        }
+
+        // 5b) Tablas satelite (contactos, lesiones, documentos, solicitudes, accesos, auditoria...)
+        if (restos != null) {
+            restos.limpiar(new AnonimizacionRestosService.Huellas(com.varcal.cheermanager.Tenant.TenantContext.get(),
+                    personaId, d.getId(), usuarioIds, acudienteIds, correos, telefonos, documentos));
         }
 
         // 6) Constancia (sin datos personales)
