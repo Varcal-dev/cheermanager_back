@@ -176,6 +176,9 @@ public class PersonaService {
         // Plan del club: no se pueden registrar mas deportistas activos de los que permite (V11).
         suscripcionService.exigirCupoDeportista();
 
+        // "1.117.500" y "1117500" son el mismo documento: se guarda siempre sin puntos, comas ni espacios.
+        deportistaDTO.setNumeroDocumento(VinculosPersonaService.normalizarDocumento(deportistaDTO.getNumeroDocumento()));
+
         // Documento unico. Excepcion: si ya existe una ficha sin vinculo con el club (por ejemplo, quien compro en la
         // tienda como externo), esa misma ficha pasa a ser la del deportista y se actualiza con estos datos.
         Persona persona = vinculos.sinVinculo(deportistaDTO.getNumeroDocumento()).orElse(null);
@@ -257,6 +260,8 @@ public class PersonaService {
         return deportistaRepository.findById(id).map(deportista -> {
             Persona persona = deportista.getPersona();
             exigirVersionVigente(deportista, persona, deportistaDTO);
+
+            deportistaDTO.setNumeroDocumento(VinculosPersonaService.normalizarDocumento(deportistaDTO.getNumeroDocumento()));
 
             // Validar documento único si está siendo modificado
             if (deportistaDTO.getNumeroDocumento() != null && !deportistaDTO.getNumeroDocumento().isEmpty()) {
@@ -357,7 +362,7 @@ public class PersonaService {
                     + " ficha con los datos de este formulario");
         }
 
-        java.util.Optional<Persona> persona = personaRepository.findByNumeroDocumento(numeroDocumento);
+        java.util.Optional<Persona> persona = vinculos.porDocumento(numeroDocumento);
         if (persona.isPresent()) {
             return new ValidarDocumentoDTO(false, "El documento " + numeroDocumento + " ya está registrado");
         }
@@ -368,7 +373,7 @@ public class PersonaService {
     // Validación en el registro de deportista
     private void validarDocumentoEnRegistro(String numeroDocumento) {
         if (numeroDocumento != null && !numeroDocumento.trim().isEmpty()) {
-            java.util.Optional<Persona> persona = personaRepository.findByNumeroDocumento(numeroDocumento);
+            java.util.Optional<Persona> persona = vinculos.porDocumento(numeroDocumento);
             if (persona.isPresent()) {
                 throw new RuntimeException("El documento " + numeroDocumento + " ya está registrado en el sistema");
             }
@@ -378,7 +383,7 @@ public class PersonaService {
     // Validación en la modificación de deportista
     private void validarDocumentoEnModificacion(Integer personaId, String numeroDocumento) {
         if (numeroDocumento != null && !numeroDocumento.trim().isEmpty()) {
-            java.util.Optional<Persona> persona = personaRepository.findByNumeroDocumento(numeroDocumento);
+            java.util.Optional<Persona> persona = vinculos.porDocumento(numeroDocumento);
             if (persona.isPresent() && !persona.get().getId().equals(personaId)) {
                 throw new RuntimeException(
                         "El documento " + numeroDocumento + " ya está registrado en otro deportista");

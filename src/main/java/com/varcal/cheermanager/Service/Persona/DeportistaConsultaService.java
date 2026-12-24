@@ -120,6 +120,8 @@ public class DeportistaConsultaService {
             dto.setConvenioNombre((String) obj[18]);
             dto.setVersion(obj[19] != null ? ((Number) obj[19]).intValue() : null);
             dto.setPersonaVersion(obj[20] != null ? ((Number) obj[20]).intValue() : null);
+            dto.setNumeroDocumento((String) obj[21]);
+            dto.setTipoDocumento((String) obj[22]);
             return dto;
         }).collect(Collectors.toList());
         completarGruposYAcudientes(lista);
@@ -167,6 +169,8 @@ public class DeportistaConsultaService {
             dto.setPersonaId(persona.getId());
             dto.setNombre(persona.getNombre());
             dto.setApellidos(persona.getApellidos());
+            dto.setNumeroDocumento(persona.getNumeroDocumento());
+            dto.setTipoDocumento(persona.getTipoDocumento());
             dto.setDireccion(persona.getDireccion());
             dto.setTelefono(persona.getTelefono());
             dto.setFechaNacimiento(persona.getFechaNacimiento());
