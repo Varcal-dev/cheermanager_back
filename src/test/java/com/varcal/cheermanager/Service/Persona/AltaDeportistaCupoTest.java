@@ -270,12 +270,12 @@ class AltaDeportistaCupoTest {
 
     @Test
     void si_falla_la_creacion_del_usuario_el_error_sube_para_que_la_transaccion_revierta() {
-        when(lookup.usernameExisteEnAlgunClub(any())).thenReturn(true);
+        // Ya no basta con "username ocupado" (generarUsername busca uno libre): el fallo viene de guardar el usuario.
+        when(usuarios.save(any())).thenThrow(new RuntimeException("falla al guardar el usuario"));
 
         RuntimeException e = assertThrows(RuntimeException.class, () -> servicio.registrarDeportista(dto("111", 1)));
 
-        assertEquals("El nombre de usuario ya está en uso", e.getMessage());
-        verify(usuarios, never()).save(any());
+        assertEquals("falla al guardar el usuario", e.getMessage());
     }
 
     @Test

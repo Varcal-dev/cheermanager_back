@@ -50,6 +50,44 @@ class CuentaAccesoServiceTest {
     }
 
     @Test
+    void siElNumeroDelConteoYaEstaUsadoSigueHastaUnoLibre() {
+        // Tras anonimizar o borrar usuarios el conteo (2) apunta a un numero ya ocupado.
+        when(lookup.contarUsernamesConPrefijo("ana.perez")).thenReturn(2L);
+        when(lookup.usernameExisteEnAlgunClub("ana.perez_3")).thenReturn(true);
+        when(lookup.emailExisteEnAlgunClub("ana.perez_4@cheermanager.com")).thenReturn(true);
+        assertEquals("ana.perez_5", servicio.generarUsername("Ana", "Perez"));
+    }
+
+    @Test
+    void personaNuevaYUsuarioVanJuntosYUnUsernameRepetidoNoGuardaLaPersona() {
+        com.varcal.cheermanager.repository.Personas.PersonaRepository personas =
+                mock(com.varcal.cheermanager.repository.Personas.PersonaRepository.class);
+        Fakes.inyectar(servicio, "personaRepository", personas);
+        when(personas.save(any(Persona.class))).thenAnswer(i -> i.getArgument(0));
+        when(lookup.usernameExisteEnAlgunClub("repetido")).thenReturn(true);
+
+        assertThrows(RuntimeException.class, () -> servicio.registrarUsuarioConPersonaNueva(
+                new Persona(), "repetido", "r@x.co", "Secreta123", null, true));
+        verify(personas, never()).save(any(Persona.class));
+
+        when(roles.findByNombre("Deportista")).thenReturn(Optional.of(new Rol()));
+        Usuario u = servicio.registrarUsuarioConPersonaNueva(new Persona(), "libre", "l@x.co", "Secreta123", null, true);
+        assertNotNull(u.getPersona());
+        verify(personas).save(any(Persona.class));
+    }
+
+    @Test
+    void unaPersonaNoPuedeTenerDosUsuarios() {
+        Persona p = new Persona();
+        p.setId(7);
+        when(usuarios.findByPersona(p)).thenReturn(Optional.of(new Usuario()));
+        RuntimeException e = assertThrows(RuntimeException.class,
+                () -> servicio.registrarUsuario(p, "otro", "o@x.co", "Secreta123", null, true));
+        assertTrue(e.getMessage().contains("ya tiene un usuario"));
+        verify(usuarios, never()).save(any(Usuario.class));
+    }
+
+    @Test
     void registrarGuardaLaClaveCifradaYRespetaElRolPedido() {
         Rol rol = new Rol();
         rol.setId(3);
