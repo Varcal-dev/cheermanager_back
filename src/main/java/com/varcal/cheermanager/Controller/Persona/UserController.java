@@ -103,6 +103,7 @@ public class UserController {
             }
 
             Persona persona = null;
+            Persona nueva = null;
 
             // Caso: persona existente
             if (usuarioDTO.getPersonaId() != null) {
@@ -113,7 +114,8 @@ public class UserController {
 
             // Caso: datos de persona nueva explícitamente enviados
             else if (usuarioDTO.getNombre() != null && usuarioDTO.getApellidos() != null) {
-                persona = new Persona();
+                nueva = new Persona();
+                persona = nueva;
                 persona.setNombre(usuarioDTO.getNombre());
                 persona.setApellidos(usuarioDTO.getApellidos());
                 persona.setDireccion(usuarioDTO.getDireccion());
@@ -121,18 +123,22 @@ public class UserController {
                 persona.setFechaNacimiento(usuarioDTO.getFechaNacimiento());
                 referencias.exigirGenero(usuarioDTO.getGeneroId());
                 persona.setGeneroId(usuarioDTO.getGeneroId());
-                persona = personaRepository.save(persona);
             }
 
             // Si no hay persona, el valor queda en null — se permite
             // Registrar el usuario. La clave la conoce quien la escribe: su duenno debe cambiarla al ingresar.
-            Usuario usuario = cuentaService.registrarUsuario(
-                    persona,
-                    usuarioDTO.getUsername(),
-                    usuarioDTO.getEmail(),
-                    usuarioDTO.getPassword(),
-                    usuarioDTO.getRolId(),
-                    true);
+            // Con persona nueva, persona y usuario se guardan juntos (si el usuario falla, no queda la persona sola).
+            Usuario usuario = nueva != null
+                    ? cuentaService.registrarUsuarioConPersonaNueva(
+                            nueva, usuarioDTO.getUsername(), usuarioDTO.getEmail(), usuarioDTO.getPassword(),
+                            usuarioDTO.getRolId(), true)
+                    : cuentaService.registrarUsuario(
+                            persona,
+                            usuarioDTO.getUsername(),
+                            usuarioDTO.getEmail(),
+                            usuarioDTO.getPassword(),
+                            usuarioDTO.getRolId(),
+                            true);
 
             return ResponseEntity.ok(new UsuarioDTO(usuario)); // DTO: nunca la entidad (filtraba el hash)
         } catch (org.springframework.web.server.ResponseStatusException e) {
