@@ -20,7 +20,8 @@ public interface DeportistaRepository extends JpaRepository<Deportista, Integer>
             "d.estado_id, ep.estado, " +
             "d.nivel_actual_id, n.nombre, " +
             "d.convenio_id, c.nombre_empresa, " +
-            "d.version, p.version " +
+            "d.version, p.version, " +
+            "p.numero_documento, p.tipo_documento " +
             "FROM deportistas d " +
             "LEFT JOIN personas p ON p.id = d.persona_id " +
             "LEFT JOIN generos g ON g.id = p.genero_id " +

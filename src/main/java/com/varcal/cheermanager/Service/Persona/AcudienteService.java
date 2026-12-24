@@ -94,7 +94,7 @@ public class AcudienteService {
     @Transactional
     public Acudiente crear(AcudienteRequest req) {
         validar(req);
-        String doc = limpio(req.numeroDocumento());
+        String doc = VinculosPersonaService.normalizarDocumento(req.numeroDocumento());
         if (doc != null && acudienteRepository.findByNumeroDocumento(doc).isPresent()) {
             throw new RuntimeException("Ya existe un acudiente con ese numero de documento");
         }
@@ -107,7 +107,7 @@ public class AcudienteService {
     public Acudiente actualizar(Integer id, AcudienteRequest req) {
         validar(req);
         Acudiente a = obtener(id);
-        String doc = limpio(req.numeroDocumento());
+        String doc = VinculosPersonaService.normalizarDocumento(req.numeroDocumento());
         if (doc != null) {
             acudienteRepository.findByNumeroDocumento(doc).ifPresent(otro -> {
                 if (!otro.getId().equals(id)) {
@@ -225,7 +225,7 @@ public class AcudienteService {
         a.setNombre(r.nombre().trim());
         a.setApellidos(r.apellidos().trim());
         a.setTipoDocumento(limpio(r.tipoDocumento()));
-        a.setNumeroDocumento(limpio(r.numeroDocumento()));
+        a.setNumeroDocumento(VinculosPersonaService.normalizarDocumento(r.numeroDocumento()));
         a.setTelefono(limpio(r.telefono()));
         a.setEmail(limpio(r.email()));
         a.setDireccion(limpio(r.direccion()));
