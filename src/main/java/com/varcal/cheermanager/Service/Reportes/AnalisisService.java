@@ -51,6 +51,16 @@ public class AnalisisService {
 
     public record Analisis(LocalDate desde, LocalDate hasta, Resumen resumen, List<MesAnalisis> meses,
             List<Riesgo> enRiesgo, List<Motivo> motivosBaja) {
+
+        /** Misma vista sin cifras de dinero (quien no tiene permiso de finanzas ve "cobrado" vacio). */
+        public Analisis sinDinero() {
+            List<MesAnalisis> m = meses.stream().map(x -> new MesAnalisis(x.mes(), x.altas(), x.sesiones(),
+                    x.asistidas(), x.tasaAsistencia(), x.deportistasActivos(), x.retencion(), x.promedioEvaluacion(),
+                    x.evaluaciones(), null, x.bajas(), x.reingresos())).toList();
+            Resumen r = new Resumen(resumen.altas(), resumen.tasaAsistencia(), resumen.retencionPromedio(),
+                    resumen.promedioEvaluacion(), null, resumen.bajas(), resumen.reingresos());
+            return new Analisis(desde, hasta, r, m, enRiesgo, motivosBaja);
+        }
     }
 
     @PersistenceContext
