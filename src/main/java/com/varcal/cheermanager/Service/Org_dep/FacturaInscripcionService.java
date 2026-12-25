@@ -67,7 +67,7 @@ public class FacturaInscripcionService {
         ResultadoCalculoFactura calculo = calcularTotalFactura(plan, deportista, fechaEmision, etiquetaConcepto);
 
         Factura factura = new Factura();
-        factura.setNumeroFactura(generarNumeroFactura());
+        factura.setNumeroFactura(generarNumeroFactura(fechaEmision));
         factura.setFechaEmision(fechaEmision);
         factura.setPersona(deportista.getPersona());
         factura.setDescripcion(calculo.descripcion);
@@ -182,8 +182,10 @@ public class FacturaInscripcionService {
     }
 
     // Genera un número de factura único con formato FAC-{año}-{secuencial}.
-    private String generarNumeroFactura() {
-        String prefijo = "FAC-" + Year.now().getValue() + "-";
+    // El ano de la serie es el de la EMISION (no el de hoy): una factura de diciembre emitida en enero queda en la serie
+    // de diciembre, igual que las facturas manuales.
+    private String generarNumeroFactura(LocalDate fechaEmision) {
+        String prefijo = "FAC-" + Year.of(fechaEmision.getYear()) + "-";
         long siguiente = facturaRepository.countByNumeroFacturaStartingWith(prefijo) + 1;
 
         String numero;

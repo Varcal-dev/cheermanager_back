@@ -338,4 +338,23 @@ class PagoServiceTest {
         assertTrue(w.tesoreria.movimientos.isEmpty());
         w.pagoService.anular(r.getId(), "Se anula un pago historico"); // y anularlo tampoco falla
     }
+
+    @Test
+    void laFacturaAnuladaNoTieneSaldoPendiente() {
+        MundoFinanciero w = new MundoFinanciero();
+        Factura f = w.factura(1, "100000", com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy().plusDays(5));
+        assertTrue(Fakes.igual("100000", w.pagoService.calcularSaldoPendiente(f.getId())));
+        w.facturaService.anular(f.getId(), "Cobro duplicado");
+        assertTrue(Fakes.igual("0", w.pagoService.calcularSaldoPendiente(f.getId())));
+    }
+
+    @Test
+    void elMontoSeGuardaConDosDecimalesYSeValidaConEseValor() {
+        MundoFinanciero w = new MundoFinanciero();
+        Factura f = w.factura(1, "100.00", com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy().plusDays(5));
+        w.pagoService.registrarPago(dto(f.getId(), "99.996", "Pagado", com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy()));
+        assertEquals(new BigDecimal("100.00"), w.pagos.get(w.pagos.size() - 1).getMonto());
+        assertThrows(RuntimeException.class, () -> w.pagoService.registrarPago(
+                dto(f.getId(), "0.004", "Pagado", com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy())));
+    }
 }
