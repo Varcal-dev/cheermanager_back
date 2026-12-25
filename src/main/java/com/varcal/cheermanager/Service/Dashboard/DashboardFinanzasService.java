@@ -33,6 +33,9 @@ public class DashboardFinanzasService {
     @Autowired
     private VentaRepository ventaRepository;
 
+    /** Ventana de la morosidad por plan: lo emitido en los ultimos 12 meses mas toda la mora vigente. */
+    static final int MESES_MOROSIDAD = 12;
+
     public ResumenFinanzasDTO obtenerResumen() {
         ResumenFinanzasDTO dto = new ResumenFinanzasDTO();
 
@@ -45,7 +48,8 @@ public class DashboardFinanzasService {
         List<Factura> facturas = facturaRepository.findByAnuladaFalse();
 
         calcularCarteraYFacturadoDelMes(dto, facturas, inicioMes, finMes);
-        dto.setMorosidadPorPlan(calcularMorosidadPorPlan(facturas, hoy));
+        dto.setMorosidadPorPlan(calcularMorosidadPorPlan(
+                facturaRepository.findParaMorosidad(hoy.minusMonths(MESES_MOROSIDAD), hoy), hoy));
 
         BigDecimal ventasTienda = ventaRepository.findByFechaBetweenAndAnuladaFalseOrderByFechaDesc(inicioMes, finMes).stream()
                 .map(v -> v.getTotal())
@@ -108,9 +112,7 @@ public class DashboardFinanzasService {
         Map<Integer, BigDecimal> pagadoPorFactura = pagoRepository.pagadoPorFacturas(
                 facturas.stream().map(Factura::getId).toList());
         for (Factura f : facturas) {
-            String nombrePlan = (f.getInscripcion() != null && f.getInscripcion().getPlanPago() != null)
-                    ? f.getInscripcion().getPlanPago().getNombre()
-                    : "Sin plan asociado";
+            String nombrePlan = nombreDelPlan(f);
 
             BigDecimal pagado = pagadoPorFactura.getOrDefault(f.getId(), BigDecimal.ZERO);
             boolean vencida = f.getFechaVencimiento() != null && f.getFechaVencimiento().isBefore(hoy);
@@ -139,6 +141,31 @@ public class DashboardFinanzasService {
             resultado.add(item);
         }
         return resultado;
+    }
+
+    /**
+     * El plan de LA FACTURA, no el actual de la inscripcion: una mensualidad es del plan de mensualidad y la cuota de
+     * inscripcion del plan de inscripcion. Tienda, evento, viaje y demas cobros se agrupan por su concepto (antes
+     * caian todos en "Sin plan asociado").
+     */
+    static String nombreDelPlan(Factura f) {
+        String concepto = f.getConcepto();
+        boolean delPlan = concepto == null || "MENSUALIDAD".equals(concepto) || "INSCRIPCION".equals(concepto);
+        if (!delPlan) {
+            return switch (concepto) {
+                case "TIENDA" -> "Tienda";
+                case "EVENTO" -> "Eventos";
+                case "VIAJE" -> "Viajes";
+                case "UNIFORME" -> "Uniformes";
+                default -> "Otros cobros";
+            };
+        }
+        var inscripcion = f.getInscripcion();
+        if (inscripcion == null) {
+            return "Sin plan asociado";
+        }
+        var plan = "MENSUALIDAD".equals(concepto) ? inscripcion.getPlanMensualidad() : inscripcion.getPlanPago();
+        return plan != null ? plan.getNombre() : "Sin plan asociado";
     }
 
     // Recaudo mes a mes de los últimos 6 meses completos (incluyendo el
