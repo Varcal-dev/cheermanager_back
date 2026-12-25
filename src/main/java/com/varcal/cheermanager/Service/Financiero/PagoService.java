@@ -86,6 +86,11 @@ public class PagoService {
         if (dto.getMonto() == null || dto.getMonto().compareTo(BigDecimal.ZERO) <= 0) {
             throw new RuntimeException("El monto del pago debe ser mayor a cero");
         }
+        // Centavos: 100.005 se guarda como 100.01 y el limite del saldo se valida con el mismo valor que se guarda.
+        dto.setMonto(dto.getMonto().setScale(2, java.math.RoundingMode.HALF_UP));
+        if (dto.getMonto().signum() <= 0) {
+            throw new RuntimeException("El monto del pago debe ser mayor a cero");
+        }
 
         EstadoPago estado;
         try {
@@ -150,7 +155,8 @@ public class PagoService {
      */
     private PagoResponseDTO reutilizarPagoDeLaMismaSolicitud(Pago previo, PagoDTO dto) {
         boolean mismaFactura = previo.getFactura() != null && previo.getFactura().getId().equals(dto.getFacturaId());
-        boolean mismoMonto = dto.getMonto() != null && previo.getMonto().compareTo(dto.getMonto()) == 0;
+        boolean mismoMonto = dto.getMonto() != null
+                && previo.getMonto().compareTo(dto.getMonto().setScale(2, java.math.RoundingMode.HALF_UP)) == 0;
         if (!mismaFactura || !mismoMonto) {
             throw new RuntimeException("Esta solicitud ya se registro con otros datos. Recarga la lista de pagos "
                     + "y vuelve a abrir el formulario antes de registrar un pago distinto");
@@ -328,8 +334,11 @@ public class PagoService {
     public BigDecimal calcularSaldoPendiente(Integer facturaId) {
         Factura factura = facturaRepository.findById(facturaId)
                 .orElseThrow(() -> new RuntimeException("Factura no encontrada con ID: " + facturaId));
+        if (Boolean.TRUE.equals(factura.getAnulada())) {
+            return BigDecimal.ZERO; // una factura anulada no se cobra: igual que en la lista de facturas
+        }
         BigDecimal yaPagado = pagoRepository.sumarMontoPagadoPorFactura(facturaId);
-        return factura.getTotal().subtract(yaPagado);
+        return factura.getTotal().subtract(yaPagado).max(BigDecimal.ZERO);
     }
 
     /** Para listas: UNA consulta de sumas por todas las facturas implicadas, no una por pago. */
