@@ -138,6 +138,7 @@ public class InscripcionService {
             Integer temporadaId = temporada != null ? temporada.getId() : null;
             boolean yaTiene = inscripcionRepository
                     .findByDeportistaIdAndEstado(deportista.getId(), Inscripcion.EstadoInscripcion.Activa).stream()
+                    .filter(i -> i.vigenteEn(com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy()))
                     .anyMatch(i -> java.util.Objects.equals(i.getTemporada() != null ? i.getTemporada().getId() : null, temporadaId));
             if (yaTiene) {
                 throw new RuntimeException("El deportista ya tiene una inscripcion activa en esta temporada");
