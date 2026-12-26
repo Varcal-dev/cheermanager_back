@@ -56,6 +56,8 @@ public class DashboardPersonasService {
 
         List<Deportista> deportistas = deportistaRepository.findAll();
         dto.setTotalDeportistas(deportistas.size());
+        dto.setDeportistasActivos((int) deportistas.stream()
+                .filter(d -> d.getEstado() != null && "Activo".equalsIgnoreCase(d.getEstado().getEstado())).count());
         dto.setDeportistasPorEstado(agruparPorEstado(deportistas));
         dto.setDeportistasPorGenero(agruparPorGenero(deportistas));
         // Antes era un rango de edad genérico (6-8, 9-11...) inventado por

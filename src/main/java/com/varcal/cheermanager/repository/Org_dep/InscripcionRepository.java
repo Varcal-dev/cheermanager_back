@@ -21,6 +21,8 @@ public interface InscripcionRepository extends JpaRepository<Inscripcion, Intege
     // tienen simplemente no generan cobro recurrente).
     List<Inscripcion> findByEstadoAndPlanMensualidadIsNotNull(Inscripcion.EstadoInscripcion estado);
 
+    List<Inscripcion> findByEstadoAndFechaVencimientoBefore(Inscripcion.EstadoInscripcion estado, java.time.LocalDate fecha);
+
     @Query(value = """
             SELECT
                 i.id                                 AS inscripcion_id,
