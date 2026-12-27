@@ -43,9 +43,37 @@ public class CuentaAccesoService {
         String base = UsernameUtils.normalizar(primerNombre)
                 + "." + UsernameUtils.normalizar(primerApellido);
 
-        long count = tenantLookup.contarUsernamesConPrefijo(base); // global: el username es unico entre clubes
-        String username = base + "_" + (count + 1);
-        return username;
+        // El conteo da el primer candidato, pero no es una garantia: tras anonimizar o borrar usuarios puede caer en un
+        // numero ya usado. Se avanza hasta uno libre (username y correo derivado, ambos unicos entre clubes).
+        long n = tenantLookup.contarUsernamesConPrefijo(base) + 1; // global: el username es unico entre clubes
+        for (int intento = 0; intento < 10_000; intento++, n++) {
+            String candidato = base + "_" + n;
+            if (!tenantLookup.usernameExisteEnAlgunClub(candidato)
+                    && !tenantLookup.emailExisteEnAlgunClub(candidato + "@cheermanager.com")) {
+                return candidato;
+            }
+        }
+        throw new IllegalStateException("No se pudo generar un nombre de usuario libre para " + base);
+    }
+
+    @Autowired
+    private com.varcal.cheermanager.repository.Personas.PersonaRepository personaRepository;
+
+    /**
+     * Alta de usuario con una persona NUEVA: la persona y el usuario se guardan en la misma transaccion, asi un
+     * username o correo repetido, un rol inexistente o cualquier otro fallo no deja la persona huerfana.
+     */
+    @Transactional
+    public Usuario registrarUsuarioConPersonaNueva(Persona personaSinGuardar, String username, String email,
+            String password, Integer rolId, boolean requiereCambioPassword) {
+        if (tenantLookup.usernameExisteEnAlgunClub(username)) {
+            throw new RuntimeException("El nombre de usuario ya está en uso");
+        }
+        if (tenantLookup.emailExisteEnAlgunClub(email)) {
+            throw new RuntimeException("El correo electrónico ya está en uso");
+        }
+        Persona persona = personaRepository.save(personaSinGuardar);
+        return registrarUsuario(persona, username, email, password, rolId, requiereCambioPassword);
     }
 
     // Método para registrar un nuevo usuario ======================================
@@ -70,6 +98,11 @@ public class CuentaAccesoService {
         }
         if (tenantLookup.emailExisteEnAlgunClub(email)) {
             throw new RuntimeException("El correo electrónico ya está en uso");
+        }
+
+        // Una persona, un usuario.
+        if (persona != null && persona.getId() != null && userRepository.findByPersona(persona).isPresent()) {
+            throw new RuntimeException("Esa persona ya tiene un usuario");
         }
 
         // Rol solicitado (antes se ignoraba rolId y siempre quedaba DEPORTISTA, de modo
