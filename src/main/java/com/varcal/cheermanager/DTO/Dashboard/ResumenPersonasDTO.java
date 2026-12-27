@@ -10,7 +10,8 @@ import lombok.Data;
 public class ResumenPersonasDTO {
 
     // --- Deportistas ---
-    private int totalDeportistas;
+    private int totalDeportistas;                      // todos los registrados, incluidos Retirados
+    private int deportistasActivos;                     // solo estado "Activo" (misma definicion que el inicio)
     private Map<String, Long> deportistasPorEstado;    // ej. {"Activo": 42, "Inactivo": 5}
     private Map<String, Long> deportistasPorGenero;     // ej. {"Femenino": 38, "Masculino": 9}
     private Map<String, Long> deportistasPorDivision;   // división FEDECOLCHEER real (Tiny/Mini/Youth/...), no rango de edad inventado

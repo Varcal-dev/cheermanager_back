@@ -107,6 +107,7 @@ class InscripcionCrearTest {
     void noSeDuplicaLaInscripcionActivaDeLaMismaTemporada() {
         Inscripcion existente = new Inscripcion();
         existente.setTemporada(temporada);
+        existente.setEstado(Inscripcion.EstadoInscripcion.Activa);
         when(inscripciones.findByDeportistaIdAndEstado(10, Inscripcion.EstadoInscripcion.Activa))
                 .thenReturn(List.of(existente));
         assertTrue(rechazo(dto()).contains("ya tiene una inscripcion activa"));

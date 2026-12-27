@@ -70,6 +70,11 @@ public class Inscripcion {
     @Enumerated(EnumType.STRING)
     private EstadoInscripcion estado;
 
+    /** Definicion unica de "inscripcion vigente": estado Activa y sin fecha de vencimiento ya pasada. */
+    public boolean vigenteEn(LocalDate hoy) {
+        return estado == EstadoInscripcion.Activa && (fechaVencimiento == null || !fechaVencimiento.isBefore(hoy));
+    }
+
     public enum EstadoInscripcion {
         Activa,
         Inactiva
