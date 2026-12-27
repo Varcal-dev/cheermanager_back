@@ -25,7 +25,9 @@ public class DashboardHorariosService {
     // individual) — si el estado se renombra algún día, esto se rompe en
     // silencio.
     private static final String ESTADO_PRESENTE = "Presente";
-    private static final double UMBRAL_RIESGO = 70.0;
+    private static final String ESTADO_TARDE = "Tarde";
+    private static final String ESTADO_JUSTIFICADO = "Justificado";
+    private static final double UMBRAL_RIESGO = com.varcal.cheermanager.Service.Horario_Asistencia.ReglaAsistencia.UMBRAL_RIESGO;
 
     @Autowired
     private AsistenciaRepository asistenciaRepository;
@@ -45,8 +47,10 @@ public class DashboardHorariosService {
         resumen.setAsistenciaPorGrupo(calcularAsistenciaPorGrupo(desde, hasta));
         resumen.setDeportistasEnRiesgo(calcularDeportistasEnRiesgo(desde, hasta));
 
-        long totalGeneral = asistenciaRepository.contarTotalEnRango(desde, hasta);
-        long presentesGeneral = asistenciaRepository.contarPorEstadoEnRango(desde, hasta, ESTADO_PRESENTE);
+        long totalGeneral = asistenciaRepository.contarTotalEnRango(desde, hasta)
+                - asistenciaRepository.contarPorEstadoEnRango(desde, hasta, ESTADO_JUSTIFICADO);
+        long presentesGeneral = asistenciaRepository.contarPorEstadoEnRango(desde, hasta, ESTADO_PRESENTE)
+                + asistenciaRepository.contarPorEstadoEnRango(desde, hasta, ESTADO_TARDE);
         resumen.setPorcentajeAsistenciaGeneral(totalGeneral > 0 ? redondear(presentesGeneral * 100.0 / totalGeneral) : null);
 
         return resumen;
@@ -56,8 +60,10 @@ public class DashboardHorariosService {
         List<AsistenciaPorGrupoDTO> resultado = new ArrayList<>();
 
         for (GrupoEntrenamiento grupo : grupoEntrenamientoRepository.findAll()) {
-            long total = asistenciaRepository.contarTotalPorGrupoEnRango(grupo.getId(), desde, hasta);
-            long presentes = asistenciaRepository.contarPorGrupoYEstadoEnRango(grupo.getId(), desde, hasta, ESTADO_PRESENTE);
+            long total = asistenciaRepository.contarTotalPorGrupoEnRango(grupo.getId(), desde, hasta)
+                    - asistenciaRepository.contarPorGrupoYEstadoEnRango(grupo.getId(), desde, hasta, ESTADO_JUSTIFICADO);
+            long presentes = asistenciaRepository.contarPorGrupoYEstadoEnRango(grupo.getId(), desde, hasta, ESTADO_PRESENTE)
+                    + asistenciaRepository.contarPorGrupoYEstadoEnRango(grupo.getId(), desde, hasta, ESTADO_TARDE);
 
             AsistenciaPorGrupoDTO dto = new AsistenciaPorGrupoDTO();
             dto.setGrupoId(grupo.getId());
@@ -85,12 +91,14 @@ public class DashboardHorariosService {
         List<DeportistaEnRiesgoDTO> enRiesgo = new ArrayList<>();
 
         for (Deportista d : todos) {
-            long total = asistenciaRepository.countByDeportistaIdAndFechaBetween(d.getId(), desde, hasta);
-            if (total == 0) {
-                continue; // sin registros en el rango, no hay nada que evaluar todavía
+            long total = asistenciaRepository.countByDeportistaIdAndFechaBetween(d.getId(), desde, hasta)
+                    - asistenciaRepository.contarPorDeportistaYEstadoEnRango(d.getId(), desde, hasta, ESTADO_JUSTIFICADO);
+            if (total < com.varcal.cheermanager.Service.Horario_Asistencia.ReglaAsistencia.MIN_SESIONES) {
+                continue; // muy pocas sesiones que cuenten: no es estadistica
             }
 
-            long presentes = asistenciaRepository.contarPorDeportistaYEstadoEnRango(d.getId(), desde, hasta, ESTADO_PRESENTE);
+            long presentes = asistenciaRepository.contarPorDeportistaYEstadoEnRango(d.getId(), desde, hasta, ESTADO_PRESENTE)
+                    + asistenciaRepository.contarPorDeportistaYEstadoEnRango(d.getId(), desde, hasta, ESTADO_TARDE);
             double porcentaje = presentes * 100.0 / total;
 
             if (porcentaje < UMBRAL_RIESGO) {

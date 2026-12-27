@@ -31,8 +31,8 @@ import jakarta.persistence.PersistenceContext;
 public class AnalisisService {
 
     /** Por debajo de este % de asistencia (con minimo de sesiones) se marca al deportista en riesgo. */
-    public static final int UMBRAL_RIESGO = 60;
-    public static final int MIN_SESIONES_RIESGO = 4;
+    public static final int UMBRAL_RIESGO = (int) com.varcal.cheermanager.Service.Horario_Asistencia.ReglaAsistencia.UMBRAL_RIESGO;
+    public static final int MIN_SESIONES_RIESGO = com.varcal.cheermanager.Service.Horario_Asistencia.ReglaAsistencia.MIN_SESIONES;
 
     public record MesAnalisis(String mes, long altas, long sesiones, long asistidas, Double tasaAsistencia,
             long deportistasActivos, Double retencion, Double promedioEvaluacion, long evaluaciones,
@@ -106,7 +106,7 @@ public class AnalisisService {
         for (Object[] o : q("SELECT DATE_FORMAT(a.fecha, '%Y-%m'), COUNT(*), "
                 + "SUM(CASE WHEN ea.estado IN ('Presente','Tarde') THEN 1 ELSE 0 END) FROM asistencias a "
                 + "JOIN estados_asistencia ea ON ea.id = a.estado_asistencia_id "
-                + "WHERE a.club_id = :club AND a.fecha BETWEEN :desde AND :hasta GROUP BY 1", club, r)) {
+                + "WHERE a.club_id = :club AND ea.estado <> 'Justificado' AND a.fecha BETWEEN :desde AND :hasta GROUP BY 1", club, r)) {
             long[] v = m.computeIfAbsent((String) o[0], k -> new long[5]);
             v[1] = n(o[1]);
             v[2] = n(o[2]);
@@ -179,7 +179,7 @@ public class AnalisisService {
                 + "SUM(CASE WHEN ea.estado IN ('Presente','Tarde') THEN 1 ELSE 0 END) FROM asistencias a "
                 + "JOIN estados_asistencia ea ON ea.id = a.estado_asistencia_id "
                 + "JOIN deportistas d ON d.id = a.deportista_id JOIN personas per ON per.id = d.persona_id "
-                + "WHERE a.club_id = :club AND a.fecha BETWEEN :desde AND :hasta GROUP BY d.id, per.nombre, per.apellidos "
+                + "WHERE a.club_id = :club AND ea.estado <> 'Justificado' AND a.fecha BETWEEN :desde AND :hasta GROUP BY d.id, per.nombre, per.apellidos "
                 + "HAVING COUNT(*) >= " + MIN_SESIONES_RIESGO
                 + " AND SUM(CASE WHEN ea.estado IN ('Presente','Tarde') THEN 1 ELSE 0 END) * 100 < " + UMBRAL_RIESGO
                 + " * COUNT(*) ORDER BY SUM(CASE WHEN ea.estado IN ('Presente','Tarde') THEN 1 ELSE 0 END) / COUNT(*) LIMIT 25",

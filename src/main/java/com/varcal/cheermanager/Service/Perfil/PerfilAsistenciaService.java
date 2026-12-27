@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.varcal.cheermanager.Service.Horario_Asistencia.ReglaAsistencia;
 import static com.varcal.cheermanager.Service.Perfil.PerfilDeportistaService.MESES_HISTORIA;
 
 /** Seccion "asistencia" del perfil 360: porcentaje del mes y de 90 dias, racha y historia mensual. */
@@ -28,7 +29,7 @@ public class PerfilAsistenciaService {
     // ---------- Asistencia ----------
 
     /**
-     * El porcentaje cuenta solo "Presente" sobre todos los registros, igual que el resto del portal. La racha cuenta
+     * Porcentaje con la regla unica (ReglaAsistencia): asiste quien esta Presente o Tarde; Justificado no entra al denominador. La racha cuenta
      * sesiones seguidas a las que asistio (Presente o Tarde), de la mas reciente hacia atras; un "Justificado" ni suma
      * ni la rompe, un "Ausente" la corta.
      */
@@ -44,16 +45,17 @@ public class PerfilAsistenciaService {
         boolean rachaViva = true;
         for (var a : asistencias.findByDeportistaIdAndFechaBetweenOrderByFechaDesc(d.getId(), primero.atDay(1), hoy)) {
             String e = a.getEstadoAsistencia() == null ? null : a.getEstadoAsistencia().getEstado();
-            boolean presente = "Presente".equals(e);
+            boolean presente = ReglaAsistencia.asistio(e);
+            boolean cuenta = ReglaAsistencia.cuenta(e);
             int[] mes = porMes.get(YearMonth.from(a.getFecha()));
-            if (mes != null) {
+            if (mes != null && cuenta) {
                 mes[1]++;
                 if (presente) {
                     mes[0]++;
                 }
             }
             if (!a.getFecha().isBefore(desde90)) {
-                total90++;
+                if (cuenta) total90++;
                 if (presente) presentes90++;
                 if ("Tarde".equals(e)) tardes90++;
                 if ("Ausente".equals(e)) ausentes90++;

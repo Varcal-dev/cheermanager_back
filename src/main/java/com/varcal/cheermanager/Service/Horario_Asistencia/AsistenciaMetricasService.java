@@ -30,9 +30,8 @@ import com.varcal.cheermanager.repository.Org_dep.DeportistaPerteneceGrupoReposi
 @Service
 public class AsistenciaMetricasService {
 
-    private static final String ESTADO_PRESENTE = "Presente";
-    private static final double UMBRAL_RIESGO = 70.0;
-    private static final int MIN_REGISTROS = 3; // menos que esto no es estadistica, es anecdota
+    private static final double UMBRAL_RIESGO = ReglaAsistencia.UMBRAL_RIESGO;
+    private static final int MIN_REGISTROS = ReglaAsistencia.MIN_SESIONES; // menos que esto no es estadistica, es anecdota
     private static final int TOP = 8;
     private static final String[] DIAS = { "", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo" };
 
@@ -115,18 +114,25 @@ public class AsistenciaMetricasService {
         Set<String> sesiones = new HashSet<>();
         long total = 0;
         long presentes = 0;
+        long contados = 0;
 
         for (Asistencia a : asistencias.enRangoConDetalle(desde, hasta)) {
             GrupoRef grupo = grupoDe(a, gruposDeHorario, gruposDeDeportista);
             if (grupoId != null && (grupo == null || !grupoId.equals(grupo.id()))) {
                 continue;
             }
-            boolean presente = ESTADO_PRESENTE.equalsIgnoreCase(a.getEstadoAsistencia().getEstado());
+            String estadoA = a.getEstadoAsistencia().getEstado();
+            boolean presente = ReglaAsistencia.asistio(estadoA);
             total++;
+            // La distribucion por estado muestra todo; los porcentajes excluyen los Justificados.
+            porEstado.computeIfAbsent(estadoA, k -> new Acum()).add(presente);
+            if (!ReglaAsistencia.cuenta(estadoA)) {
+                continue;
+            }
+            contados++;
             if (presente) {
                 presentes++;
             }
-            porEstado.computeIfAbsent(a.getEstadoAsistencia().getEstado(), k -> new Acum()).add(presente);
             if (grupo != null) {
                 porGrupo.computeIfAbsent(grupo.id(), k -> new Acum()).add(presente);
                 nombreGrupo.put(grupo.id(), grupo.nombre());
@@ -173,7 +179,7 @@ public class AsistenciaMetricasService {
                         Comparator.comparingLong(PorDeportista::total).reversed()))
                 .limit(TOP).toList());
 
-        return new Metricas(desde, hasta, total, presentes, pct(presentes, total), sesiones.size(), porDeportista.size(),
+        return new Metricas(desde, hasta, total, presentes, pct(presentes, contados), sesiones.size(), porDeportista.size(),
                 estados, grupos, dias, semanas, enRiesgo, constantes);
     }
 
@@ -199,10 +205,13 @@ public class AsistenciaMetricasService {
         orden.sort(Comparator.comparing(Asistencia::getFecha).reversed());
         int racha = 0;
         for (Asistencia a : orden) {
-            if (ESTADO_PRESENTE.equalsIgnoreCase(a.getEstadoAsistencia().getEstado())) {
+            String e = a.getEstadoAsistencia().getEstado();
+            if (ReglaAsistencia.asistio(e)) {
                 break;
             }
-            racha++;
+            if (ReglaAsistencia.cuenta(e)) {
+                racha++; // un Justificado ni suma ni rompe la racha
+            }
         }
         return racha;
     }

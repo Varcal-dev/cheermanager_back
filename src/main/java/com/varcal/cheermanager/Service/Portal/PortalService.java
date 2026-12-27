@@ -215,8 +215,10 @@ public class PortalService {
                 .map(g -> g.getGrupo().getNombre()).toList();
         LocalDate hasta = com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy();
         LocalDate desde = hasta.minusDays(90);
-        long total = asistenciaRepository.countByDeportistaIdAndFechaBetween(d.getId(), desde, hasta);
-        long presentes = asistenciaRepository.contarPorDeportistaYEstadoEnRango(d.getId(), desde, hasta, "Presente");
+        long total = asistenciaRepository.countByDeportistaIdAndFechaBetween(d.getId(), desde, hasta)
+                - asistenciaRepository.contarPorDeportistaYEstadoEnRango(d.getId(), desde, hasta, "Justificado");
+        long presentes = asistenciaRepository.contarPorDeportistaYEstadoEnRango(d.getId(), desde, hasta, "Presente")
+                + asistenciaRepository.contarPorDeportistaYEstadoEnRango(d.getId(), desde, hasta, "Tarde");
         Integer pct = total == 0 ? null : (int) Math.round(presentes * 100.0 / total);
         List<InscripcionResumen> insc = inscripcionRepository.findByDeportistaId(d.getId().longValue()).stream()
                 .map(i -> new InscripcionResumen(i.getId(), i.getTemporada() != null ? i.getTemporada().getNombre() : null,
