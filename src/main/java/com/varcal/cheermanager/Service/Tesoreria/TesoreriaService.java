@@ -37,6 +37,8 @@ import com.varcal.cheermanager.repository.Tesoreria.MovimientoDineroRepository;
 @Service
 public class TesoreriaService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(TesoreriaService.class);
+
     public static final String CAJA_GENERAL = "Caja general";
     public static final String BANCO_PRINCIPAL = "Banco principal";
     private static final Set<String> TIPOS = Set.of(CuentaDinero.EFECTIVO, CuentaDinero.BANCO, CuentaDinero.OTRO);
@@ -134,6 +136,17 @@ public class TesoreriaService {
             throw new IllegalArgumentException("La cuenta «" + c.getNombre() + "» recibe el dinero de uno o más "
                     + "métodos de pago. Asigna esos métodos a otra cuenta antes de desactivarla.");
         }
+        if (req != null && movimientos.existsByCuentaId(id)) {
+            // Cambiar tipo, saldo inicial o fecha de corte con movimientos reescribe el pasado (saldos, caja y conciliacion).
+            BigDecimal nuevoInicial = req.saldoInicial() == null ? BigDecimal.ZERO : req.saldoInicial();
+            BigDecimal actual = c.getSaldoInicial() == null ? BigDecimal.ZERO : c.getSaldoInicial();
+            String nuevoTipo = req.tipo() == null ? "" : req.tipo().trim().toUpperCase();
+            if (!nuevoTipo.equals(c.getTipo()) || nuevoInicial.compareTo(actual) != 0
+                    || !java.util.Objects.equals(req.fechaCorte(), c.getFechaCorte())) {
+                throw new IllegalArgumentException("La cuenta «" + c.getNombre() + "» ya tiene movimientos: no se puede cambiar "
+                        + "su tipo, saldo inicial ni fecha de corte. Crea otra cuenta o registra un ajuste.");
+            }
+        }
         aplicar(c, req, false);
         cuentas.save(c);
         return listarCuentas().stream().filter(x -> x.id().equals(id)).findFirst().orElseThrow();
@@ -219,8 +232,21 @@ public class TesoreriaService {
                 if (cuenta.isPresent() && Boolean.TRUE.equals(cuenta.get().getActiva())) return cuenta.get();
             }
         }
-        return cuentas.findAllByOrderByNombreAsc().stream().filter(c -> Boolean.TRUE.equals(c.getActiva()))
-                .findFirst().orElse(null);
+        // Sin mapeo: la cuenta por defecto segun el metodo (Efectivo -> una cuenta de efectivo; los demas -> una que no lo sea),
+        // la misma regla con la que se siembran los clubes nuevos. Solo si no hay de ese tipo, la primera activa.
+        List<CuentaDinero> activas = cuentas.findAllByOrderByNombreAsc().stream()
+                .filter(c -> Boolean.TRUE.equals(c.getActiva())).toList();
+        boolean efectivo = metodoPagoId != null && metodos.findById(metodoPagoId)
+                .map(m -> "Efectivo".equalsIgnoreCase(m.getMetodo())).orElse(false);
+        CuentaDinero porTipo = activas.stream()
+                .filter(c -> efectivo == CuentaDinero.EFECTIVO.equals(c.getTipo())).findFirst().orElse(null);
+        if (porTipo != null) return porTipo;
+        if (!activas.isEmpty()) {
+            log.warn("Tesoreria: el metodo de pago {} no tiene cuenta asignada ni cuenta por defecto de su tipo; "
+                    + "se usa {}. Asignalo en Tesoreria > Metodos de pago", metodoPagoId, activas.get(0).getNombre());
+            return activas.get(0);
+        }
+        return null;
     }
 
     // ---------------- Movimientos ----------------
@@ -237,7 +263,11 @@ public class TesoreriaService {
         if (previo.isPresent()) return previo.get();
         if (monto == null || monto.signum() <= 0) return null;
         CuentaDinero cuenta = cuentaDestino(metodoPagoId);
-        if (cuenta == null) return null;
+        if (cuenta == null) {
+            // El cobro no se frena, pero que no se pierda en silencio: queda en el log para que el club cree una cuenta.
+            log.warn("Tesoreria: cobro {}#{} por {} sin cuenta activa donde registrarlo (no entra a tesoreria)", origenTipo, origenId, monto);
+            return null;
+        }
         // Todo ingreso automatico (pagos, abonos de viaje...) respeta el mes entregado y el cierre de caja.
         periodos.exigirAbierto(fecha);
         exigirDiaAbierto(fecha, cuenta);

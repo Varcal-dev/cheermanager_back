@@ -344,4 +344,29 @@ class TesoreriaServiceTest {
                 new TesoreriaService.EgresoRequest(caja, new BigDecimal("1000"), HOY, "x", null, null, 9)));
         assertTrue(t.movimientos.isEmpty(), "ningun egreso debe quedar guardado");
     }
+
+    @Test
+    void unMetodoSinMapeoVaALaCuentaPorDefectoDeSuTipoNoALaPrimeraAlfabetica() {
+        TesoreriaFalsa t = new TesoreriaFalsa(true);
+        t.servicio.crearCuenta(new CuentaRequest("Aaa banco", "BANCO", null, true));
+        t.mapeos.clear();
+        var efectivo = t.servicio.registrarIngreso("PAGO", 1, 1, new BigDecimal("1000"), HOY, "en efectivo");
+        var tarjeta = t.servicio.registrarIngreso("PAGO", 2, 3, new BigDecimal("1000"), HOY, "con tarjeta");
+        assertEquals(t.cuenta("Caja general").getId(), efectivo.getCuentaId());
+        assertEquals(t.cuenta("Aaa banco").getId(), tarjeta.getCuentaId());
+    }
+
+    @Test
+    void unaCuentaConMovimientosNoCambiaSuSaldoInicialNiSuTipo() {
+        TesoreriaFalsa t = new TesoreriaFalsa(true);
+        Integer caja = t.cuenta("Caja general").getId();
+        t.servicio.registrarIngreso("PAGO", 1, 1, new BigDecimal("5000"), HOY, "cobro");
+        var e = assertThrows(IllegalArgumentException.class, () -> t.servicio.actualizarCuenta(caja,
+                new CuentaRequest("Caja general", "EFECTIVO", new BigDecimal("99999"), null)));
+        assertTrue(e.getMessage().contains("ya tiene movimientos"), e.getMessage());
+        assertThrows(IllegalArgumentException.class, () -> t.servicio.actualizarCuenta(caja,
+                new CuentaRequest("Caja general", "BANCO", null, null)));
+        // renombrar si se puede
+        t.servicio.actualizarCuenta(caja, new CuentaRequest("Caja principal", "EFECTIVO", null, null));
+    }
 }

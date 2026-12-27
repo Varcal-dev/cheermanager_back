@@ -38,7 +38,7 @@ import com.varcal.cheermanager.repository.Personas.DeportistaRepository;
  */
 @Service
 public class CostoMargenService {
-    public static final String AVISO = "Informe de gestión, no contable. El costo por deportista es una estimación: el costo de su grupo en partes iguales.";
+    public static final String AVISO = "Informe de gestión, no contable. El costo solo incluye gastos aprobados. El costo por deportista es una estimación: el costo de su grupo en partes iguales.";
     private static final BigDecimal CIEN = new BigDecimal("100");
     private static final long MAX_DIAS = 366L * 5;
 

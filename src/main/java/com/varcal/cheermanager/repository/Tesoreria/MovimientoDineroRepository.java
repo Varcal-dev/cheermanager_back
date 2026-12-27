@@ -79,4 +79,7 @@ public interface MovimientoDineroRepository extends JpaRepository<MovimientoDine
     /** Todos los movimientos del mes (incluidos anulados y traslados), para el paquete del contador. */
     @Query("select m from MovimientoDinero m where m.fecha between :desde and :hasta order by m.fecha asc, m.id asc")
     List<MovimientoDinero> delMes(@Param("desde") LocalDate desde, @Param("hasta") LocalDate hasta);
+
+    /** Si la cuenta ya tiene movimientos (vigentes o anulados): su saldo inicial, tipo y fecha de corte dejan de ser editables. */
+    boolean existsByCuentaId(Integer cuentaId);
 }

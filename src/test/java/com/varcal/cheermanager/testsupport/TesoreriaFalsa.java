@@ -75,6 +75,7 @@ public final class TesoreriaFalsa {
                         .collect(java.util.stream.Collectors.groupingBy(MovimientoDinero::getOrigenTipo, java.util.stream.Collectors.reducing(BigDecimal.ZERO, MovimientoDinero::getMonto, BigDecimal::add)))
                         .entrySet().stream().map(e -> new Object[] { e.getKey(), e.getValue() }).toList())
                 .on("findByIdForUpdate", a -> movimientos.stream().filter(m -> m.getId().equals(a[0])).findFirst())
+                .on("existsByCuentaId", a -> movimientos.stream().anyMatch(m -> m.getCuentaId().equals(a[0])))
                 .on("conciliablesEnRango", a -> movimientos.stream().filter(m -> !m.getAnulado() && !"PAGO".equals(m.getOrigenTipo())
                         && !m.getFecha().isBefore((java.time.LocalDate) a[0]) && !m.getFecha().isAfter((java.time.LocalDate) a[1])
                         && cuentas.stream().anyMatch(c -> c.getId().equals(m.getCuentaId()) && !"EFECTIVO".equals(c.getTipo()))).toList())
