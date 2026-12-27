@@ -34,7 +34,7 @@ import com.varcal.cheermanager.repository.Gastos.ObligacionRepository;
  */
 @Service
 public class PresupuestoService {
-    public static final String AVISO = "Informe de gestión, no contable. El real son los gastos no anulados por fecha de emisión.";
+    public static final String AVISO = "Informe de gestión, no contable. El real son los gastos aprobados y no anulados por fecha de emisión; los pendientes de aprobación no cuentan.";
     private static final Pattern PERIODO = Pattern.compile("^\\d{4}-(0[1-9]|1[0-2])$");
     private static final BigDecimal CIEN = new BigDecimal("100");
     private static final BigDecimal MAX = new BigDecimal("9999999999999.99");

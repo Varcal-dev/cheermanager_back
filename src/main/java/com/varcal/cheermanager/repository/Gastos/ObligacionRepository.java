@@ -64,12 +64,12 @@ public interface ObligacionRepository extends JpaRepository<Obligacion, Integer>
     @Query("select o from Obligacion o where o.fechaEmision between :desde and :hasta order by o.fechaEmision asc, o.id asc")
     List<Obligacion> delMes(@Param("desde") java.time.LocalDate desde, @Param("hasta") java.time.LocalDate hasta);
 
-    @org.springframework.data.jpa.repository.Query("SELECT COALESCE(SUM(o.total), 0) FROM Obligacion o WHERE o.anulada = false AND o.fechaEmision BETWEEN :desde AND :hasta")
+    @org.springframework.data.jpa.repository.Query("SELECT COALESCE(SUM(o.total), 0) FROM Obligacion o WHERE o.anulada = false AND o.estadoAprobacion <> 'PENDIENTE' AND o.fechaEmision BETWEEN :desde AND :hasta")
     java.math.BigDecimal totalEmitido(@org.springframework.data.repository.query.Param("desde") java.time.LocalDate desde,
             @org.springframework.data.repository.query.Param("hasta") java.time.LocalDate hasta);
 
-    /** [categoriaId (puede ser null), suma del total] de los gastos NO anulados emitidos en el rango. */
-    @org.springframework.data.jpa.repository.Query("SELECT o.categoriaId, SUM(o.total) FROM Obligacion o WHERE o.anulada = false "
+    /** [categoriaId (puede ser null), suma del total] de los gastos NO anulados y ya aprobados (no "por aprobar") emitidos en el rango. */
+    @org.springframework.data.jpa.repository.Query("SELECT o.categoriaId, SUM(o.total) FROM Obligacion o WHERE o.anulada = false AND o.estadoAprobacion <> 'PENDIENTE' "
             + "AND o.fechaEmision BETWEEN :desde AND :hasta GROUP BY o.categoriaId")
     java.util.List<Object[]> realPorCategoria(@org.springframework.data.repository.query.Param("desde") java.time.LocalDate desde,
             @org.springframework.data.repository.query.Param("hasta") java.time.LocalDate hasta);
