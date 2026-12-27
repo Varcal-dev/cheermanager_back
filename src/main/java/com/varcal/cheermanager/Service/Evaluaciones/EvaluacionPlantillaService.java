@@ -3,6 +3,7 @@ package com.varcal.cheermanager.Service.Evaluaciones;
 import java.sql.Date;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -185,7 +186,7 @@ public class EvaluacionPlantillaService {
         return out;
     }
 
-    /** Ranking de una fecha: promedio de los criterios evaluados de cada deportista y cuantos faltan. */
+    /** Ranking de una fecha: los deportistas con la evaluacion completa primero (por promedio), luego los incompletos; sin retirados. */
     @SuppressWarnings("unchecked")
     @Transactional(readOnly = true)
     public Resultados resultados(Integer id, LocalDate fecha) {
@@ -199,7 +200,9 @@ public class EvaluacionPlantillaService {
                 + "CONCAT(per.nombre, ' ', per.apellidos) FROM evaluaciones e "
                 + "JOIN evaluacion_plantilla_criterios pc ON pc.criterio_id = e.criterio_id AND pc.plantilla_id = :p "
                 + "JOIN deportistas d ON d.id = e.deportista_id JOIN personas per ON per.id = d.persona_id "
-                + "WHERE e.club_id = :club AND e.fecha = :f ORDER BY per.nombre, per.apellidos")
+                + "LEFT JOIN estados_persona ep ON ep.id = d.estado_id "
+                + "WHERE e.club_id = :club AND e.fecha = :f AND (ep.estado IS NULL OR ep.estado <> 'Retirado') "
+                + "ORDER BY per.nombre, per.apellidos")
                 .setParameter("p", id).setParameter("club", club).setParameter("f", Date.valueOf(fecha))
                 .getResultList();
         Map<Integer, String> nombres = new LinkedHashMap<>();
@@ -217,7 +220,9 @@ public class EvaluacionPlantillaService {
             filas.add(new Fila(en.getKey(), nombres.get(en.getKey()), m,
                     Math.round(prom * 100.0) / 100.0, m.size(), total));
         }
-        filas.sort((a, b) -> Double.compare(b.promedio(), a.promedio()));
+        // Primero quien tiene todos los criterios evaluados; un promedio sobre 1 de 10 no puede ganarle a uno completo.
+        filas.sort(Comparator.comparing((Fila f) -> f.evaluados() >= f.total()).reversed()
+                .thenComparing((a, b) -> Double.compare(b.promedio(), a.promedio())));
         return new Resultados(p.getId(), p.getNombre(), fecha, dto.criterios(), filas);
     }
 
