@@ -67,4 +67,15 @@ public interface AsistenciaRepository extends JpaRepository<Asistencia, Integer>
     @Query("SELECT a FROM Asistencia a JOIN FETCH a.estadoAsistencia JOIN FETCH a.deportista d JOIN FETCH d.persona "
             + "JOIN FETCH a.horario WHERE a.fecha BETWEEN :desde AND :hasta")
     List<Asistencia> enRangoConDetalle(@Param("desde") LocalDate desde, @Param("hasta") LocalDate hasta);
+
+    /** [grupoId, estado, cantidad] de todo el club en el rango, en una sola consulta (dashboard de Horarios). */
+    @Query("SELECT he.grupoEntrenamiento.id, a.estadoAsistencia.estado, COUNT(a) FROM Asistencia a "
+            + "JOIN HorarioEntrenamiento he ON he.horario = a.horario WHERE a.fecha BETWEEN :desde AND :hasta "
+            + "GROUP BY he.grupoEntrenamiento.id, a.estadoAsistencia.estado")
+    List<Object[]> conteoPorGrupoYEstado(@Param("desde") LocalDate desde, @Param("hasta") LocalDate hasta);
+
+    /** [deportistaId, estado, cantidad] de todo el club en el rango, en una sola consulta. */
+    @Query("SELECT a.deportista.id, a.estadoAsistencia.estado, COUNT(a) FROM Asistencia a "
+            + "WHERE a.fecha BETWEEN :desde AND :hasta GROUP BY a.deportista.id, a.estadoAsistencia.estado")
+    List<Object[]> conteoPorDeportistaYEstado(@Param("desde") LocalDate desde, @Param("hasta") LocalDate hasta);
 }
