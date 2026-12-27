@@ -274,11 +274,11 @@ class PerfilDeportistaServiceTest {
         asistencia("2026-10-20", "Presente");
         var a = service.paraPortal(deportista, true).asistencia();
         assertEquals(3, a.rachaActual());
-        assertEquals(6, a.totalMes());
-        assertEquals(3, a.presentesMes());
-        assertEquals(50, a.porcentajeMes());
-        assertEquals(7, a.total90d());
-        assertEquals(4, a.presentes90d());
+        assertEquals(5, a.totalMes()); // el Justificado no cuenta
+        assertEquals(4, a.presentesMes()); // Presente + Tarde
+        assertEquals(80, a.porcentajeMes());
+        assertEquals(6, a.total90d());
+        assertEquals(5, a.presentes90d());
         assertEquals(1, a.tardes90d());
         assertEquals(1, a.ausentes90d());
         assertEquals(6, a.meses().size());
