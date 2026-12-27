@@ -227,7 +227,7 @@ public class ImportacionDeportistasService {
             dto.setConvenioId(buscarId(v.get("convenio"), convenios, "Convenio", errores, Convenio::getId));
             numero(v, "altura", 30, 260, dto::setAltura, errores);
             numero(v, "peso", 5, 300, dto::setPeso, errores);
-            dto.setTelefono(recortar(v.get("telefono"), 30));
+            dto.setTelefono(recortar(CsvUtil.telefono(v.get("telefono")), 30));
             dto.setDireccion(recortar(v.get("direccion"), 200));
             dto.setContactoEmergencia(recortar(v.get("contacto_emergencia"), 200));
 
@@ -288,7 +288,7 @@ public class ImportacionDeportistasService {
         String apellidos = limpiarNombre(v.get("acudiente_apellidos"));
         String tipo = v.get("acudiente_tipo_documento");
         String doc = ImportacionParseo.documento(v.get("acudiente_documento"));
-        String tel = recortar(v.get("acudiente_telefono"), 30);
+        String tel = recortar(CsvUtil.telefono(v.get("acudiente_telefono")), 30);
         String email = recortar(v.get("acudiente_email"), 150);
         String parentesco = recortar(v.get("acudiente_parentesco"), 40);
         if (nombre == null && apellidos == null && doc == null && tel == null && email == null) {

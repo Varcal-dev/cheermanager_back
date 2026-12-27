@@ -149,10 +149,31 @@ public final class CsvUtil {
     static String protegerFormula(String v) {
         char c = v.charAt(0);
         boolean peligroso = c == '=' || c == '@' || c == '\t' || c == '\r';
-        if (!peligroso && (c == '+' || c == '-') && v.length() > 1) {
-            char d = v.charAt(1);
-            peligroso = !(Character.isDigit(d) || d == ' ' || d == '(');
+        // "+" y "-" solo son inocuos si TODA la celda es un numero o telefono ("+57 300 123 4567", "-5", "+(57)300-1234").
+        // Mirar solo el segundo caracter dejaba pasar "+1+cmd|' /C calc'!A0" o "-2+3".
+        if (!peligroso && (c == '+' || c == '-')) {
+            peligroso = !NUMERO_O_TELEFONO.matcher(v).matches();
         }
         return peligroso ? "'" + v : v;
+    }
+
+    private static final java.util.regex.Pattern NUMERO_O_TELEFONO =
+            java.util.regex.Pattern.compile("[+-] ?\\(?[0-9][0-9 ().\\-]*");
+
+    /**
+     * Telefono para guardar: sin espacios, puntos, guiones ni parentesis; conserva el "+" inicial (+57...) y los ceros
+     * a la izquierda (es texto, no numero). Vacio => null.
+     */
+    public static String telefono(String s) {
+        if (s == null) {
+            return null;
+        }
+        String t = s.trim();
+        boolean mas = t.startsWith("+");
+        String digitos = t.replaceAll("[^0-9]", "");
+        if (digitos.isEmpty()) {
+            return t.isEmpty() ? null : t; // algo que no es numero: se deja como lo escribio para que el admin lo vea
+        }
+        return (mas ? "+" : "") + digitos;
     }
 }

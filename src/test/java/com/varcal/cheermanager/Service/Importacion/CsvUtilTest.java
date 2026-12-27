@@ -72,10 +72,28 @@ class CsvUtilTest {
         assertEquals("'@cmd", CsvUtil.celda("@cmd"));
         assertEquals("'+cmd|x", CsvUtil.celda("+cmd|x"));
         assertEquals("'-cmd", CsvUtil.celda("-cmd"));
+        // "+" o "-" seguido de digito pero con algo mas que numero: era la forma de saltarse la proteccion
+        assertEquals("'+1+cmd|' /C calc'!A0", CsvUtil.celda("+1+cmd|' /C calc'!A0"));
+        assertEquals("'-2+3", CsvUtil.celda("-2+3"));
+        assertEquals("'+1;2", CsvUtil.celda("+1;2").replace("\"", ""));
+        assertEquals("'+57 300 cmd", CsvUtil.celda("+57 300 cmd"));
         // telefonos y numeros normales no se tocan
+        assertEquals("+57 300 123 4567", CsvUtil.celda("+57 300 123 4567"));
+        assertEquals("+(57)300-123.4567", CsvUtil.celda("+(57)300-123.4567"));
         assertEquals("+573001234567", CsvUtil.celda("+573001234567"));
         assertEquals("-5", CsvUtil.celda("-5"));
         assertEquals("", CsvUtil.celda(null));
         assertTrue(CsvUtil.celda("normal").equals("normal"));
+    }
+
+    @Test
+    void telefonoQuedaLimpioConservandoMasYCeros() {
+        assertEquals("+573001234567", CsvUtil.telefono("+57 300-123.4567"));
+        assertEquals("+573001234567", CsvUtil.telefono(" +(57) 300 123 4567 "));
+        assertEquals("3001234567", CsvUtil.telefono("300 123 4567"));
+        assertEquals("0314445566", CsvUtil.telefono("031-4445566")); // ceros a la izquierda se conservan
+        assertEquals(null, CsvUtil.telefono("   "));
+        assertEquals(null, CsvUtil.telefono(null));
+        assertEquals("sin telefono", CsvUtil.telefono("sin telefono"));
     }
 }
