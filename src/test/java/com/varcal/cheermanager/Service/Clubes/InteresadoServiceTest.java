@@ -39,8 +39,9 @@ class InteresadoServiceTest {
     InteresadoService nuevo() {
         return new InteresadoService(
                 Fakes.proxy(InteresadoRepository.class, new Repo()
-                        .on("existsByContactoCorreoIgnoreCaseAndDeportistaNombreIgnoreCase", a -> guardados.stream()
-                                .anyMatch(i -> i.getContactoCorreo().equalsIgnoreCase((String) a[0]) && i.getDeportistaNombre().equalsIgnoreCase((String) a[1])))
+                        .on("existsByContactoCorreoIgnoreCaseAndDeportistaNombreIgnoreCaseAndEstadoNotIn", a -> guardados.stream()
+                                .anyMatch(i -> i.getContactoCorreo().equalsIgnoreCase((String) a[0]) && i.getDeportistaNombre().equalsIgnoreCase((String) a[1])
+                                        && !((java.util.Collection<?>) a[2]).contains(i.getEstado())))
                         .on("save", a -> { Interesado i = (Interesado) a[0]; if (i.getId() == null) { i.setId(guardados.size() + 1); guardados.add(i); } return i; })
                         .on("findById", a -> guardados.stream().filter(i -> i.getId().equals(a[0])).findFirst())
                         .on("findAllByOrderByFechaCreacionDescIdDesc", a -> {
@@ -134,7 +135,7 @@ class InteresadoServiceTest {
             if (f.deportistaNombre().equals("Cami")) assertEquals(3, f.posicionEspera());
             if (f.deportistaNombre().equals("Dani")) assertNull(f.posicionEspera());
         }
-        service.actualizar(1, new InteresadoService.Actualizacion(Estado.INSCRITO, null, null, null)); // Ana sale de la espera
+        service.actualizar(1, new InteresadoService.Actualizacion(Estado.DESCARTADO, null, null, null)); // Ana sale de la espera
         InteresadoService.Resumen r2 = service.listar();
         for (InteresadoService.Fila f : r2.items()) if (f.deportistaNombre().equals("Cami")) assertEquals(2, f.posicionEspera());
     }
@@ -151,5 +152,38 @@ class InteresadoServiceTest {
         assertEquals(5, f.grupoId());
         assertEquals("Llevar ropa comoda", f.notas());
         assertThrows(IllegalArgumentException.class, () -> service.actualizar(77, new InteresadoService.Actualizacion(Estado.CONTACTADO, null, null, null)));
+    }
+
+    @Test
+    void noSePuedeMarcarInscritoAManoNiDevolverUnInscrito() {
+        reiniciar();
+        service.registrarPublico("ratels-all-stars", valido("INSCRIPCION", "a@x.com", "Ana"), "1.1.1.1");
+        var e = assertThrows(IllegalArgumentException.class,
+                () -> service.actualizar(1, new InteresadoService.Actualizacion(Estado.INSCRITO, null, null, null)));
+        assertTrue(e.getMessage().contains("Convertir"), e.getMessage());
+        guardados.get(0).setEstado(Estado.INSCRITO);
+        assertThrows(IllegalArgumentException.class,
+                () -> service.actualizar(1, new InteresadoService.Actualizacion(Estado.NUEVO, null, null, null)));
+    }
+
+    @Test
+    void unCasoCerradoPermiteVolverAEscribir() {
+        reiniciar();
+        assertTrue(service.registrarPublico("ratels-all-stars", valido("INSCRIPCION", "a@x.com", "Ana"), "1.1.1.1"));
+        assertFalse(service.registrarPublico("ratels-all-stars", valido("INSCRIPCION", "a@x.com", "Ana"), "1.1.1.2"));
+        guardados.get(0).setEstado(Estado.DESCARTADO);
+        assertTrue(service.registrarPublico("ratels-all-stars", valido("INSCRIPCION", "a@x.com", "Ana"), "1.1.1.3"));
+    }
+
+    @Test
+    void editarLasNotasDeUnaPruebaPasadaNoRechazaLaMismaFecha() {
+        reiniciar();
+        service.registrarPublico("ratels-all-stars", valido("CLASE_PRUEBA", "a@x.com", "Ana"), "1.1.1.1");
+        guardados.get(0).setEstado(Estado.PRUEBA_AGENDADA);
+        guardados.get(0).setFechaPrueba(LocalDate.of(2026, 11, 1)); // ya paso (hoy = 9 nov)
+        var f = service.actualizar(1, new InteresadoService.Actualizacion(Estado.PRUEBA_AGENDADA, null, LocalDate.of(2026, 11, 1), "Asistio y le fue bien"));
+        assertEquals("Asistio y le fue bien", f.notas());
+        assertThrows(IllegalArgumentException.class,
+                () -> service.actualizar(1, new InteresadoService.Actualizacion(Estado.PRUEBA_AGENDADA, null, LocalDate.of(2026, 11, 2), null)));
     }
 }

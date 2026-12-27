@@ -26,7 +26,7 @@ class InteresadoVisibilidadControllerTest {
     @BeforeEach
     void setUp() {
         publico = mock(ClubPublicoService.class);
-        mvc = MockMvcBuilders.standaloneSetup(new InteresadoController(mock(InteresadoService.class), publico))
+        mvc = MockMvcBuilders.standaloneSetup(new InteresadoController(mock(InteresadoService.class), publico, mock(com.varcal.cheermanager.Service.Clubes.InteresadoConversionService.class)))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 

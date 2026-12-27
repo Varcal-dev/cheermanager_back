@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import com.varcal.cheermanager.config.ErrorPublico;
+import com.varcal.cheermanager.Service.Clubes.InteresadoConversionService;
 import com.varcal.cheermanager.Service.Clubes.InteresadoService;
 import com.varcal.cheermanager.Service.Clubes.ClubPublicoService;
 import com.varcal.cheermanager.Utils.RequiresPermission;
@@ -21,10 +22,12 @@ public class InteresadoController {
 
     private final InteresadoService service;
     private final ClubPublicoService publico;
+    private final InteresadoConversionService conversion;
 
-    public InteresadoController(InteresadoService service, ClubPublicoService publico) {
+    public InteresadoController(InteresadoService service, ClubPublicoService publico, InteresadoConversionService conversion) {
         this.service = service;
         this.publico = publico;
+        this.conversion = conversion;
     }
 
     @PostMapping("/api/public/clubes/{slug}/interesados")
@@ -72,6 +75,17 @@ public class InteresadoController {
             return ResponseEntity.ok(service.actualizar(id, body));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("message", ErrorPublico.de(e)));
+        }
+    }
+
+    /** Crea al deportista (y al acudiente si es menor) con los datos del interesado. Todo o nada. */
+    @PostMapping("/api/interesados/{id}/convertir")
+    @RequiresPermission("crear_deportista")
+    public ResponseEntity<?> convertir(@PathVariable Integer id, @RequestBody InteresadoConversionService.Conversion body) {
+        try {
+            return ResponseEntity.status(201).body(conversion.convertir(id, body));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", ErrorPublico.de(e, "No se pudo convertir al interesado")));
         }
     }
 
