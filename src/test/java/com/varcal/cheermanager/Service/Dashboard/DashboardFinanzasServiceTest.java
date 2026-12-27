@@ -31,7 +31,7 @@ class DashboardFinanzasServiceTest {
     void elRecaudoDelMesYLaTendenciaIncluyenLasVentasAExternos() {
         DashboardFinanzasService servicio = new DashboardFinanzasService();
         Fakes.inyectar(servicio, "facturaRepository", Fakes.proxy(FacturaRepository.class,
-                new Repo().on("findByAnuladaFalse", a -> List.of())));
+                new Repo().on("findByAnuladaFalse", a -> List.of()).on("findParaMorosidad", a -> List.of())));
         Fakes.inyectar(servicio, "pagoRepository", Fakes.proxy(PagoRepository.class, new Repo()
                 .on("sumarMontoPagadoEnRango", a -> new BigDecimal("100000"))
                 .on("pagadoPorFacturas", a -> Map.of())));
@@ -75,7 +75,7 @@ class DashboardFinanzasServiceTest {
     private Map<String, MorosidadPorPlanDTO> morosidad() {
         DashboardFinanzasService servicio = new DashboardFinanzasService();
         Fakes.inyectar(servicio, "facturaRepository", Fakes.proxy(FacturaRepository.class,
-                new Repo().on("findByAnuladaFalse", a -> facturas)));
+                new Repo().on("findByAnuladaFalse", a -> facturas).on("findParaMorosidad", a -> facturas)));
         Fakes.inyectar(servicio, "pagoRepository", Fakes.proxy(PagoRepository.class, new Repo()
                 .on("sumarMontoPagadoEnRango", a -> BigDecimal.ZERO)
                 .on("pagadoPorFacturas", a -> pagado)));
@@ -143,5 +143,34 @@ class DashboardFinanzasServiceTest {
 
         assertEquals(3, enPantalla);
         assertEquals(enPantalla, morosidad().values().stream().mapToLong(MorosidadPorPlanDTO::getFacturasEnMora).sum());
+    }
+
+    @Test
+    void laMorosidadUsaElPlanDeLaFacturaYAgrupaLosCobrosQueNoSonDePlan() {
+        Inscripcion insc = new Inscripcion();
+        PlanPago mensual = new PlanPago();
+        mensual.setNombre("Mensual 2026");
+        PlanPago antiguo = new PlanPago();
+        antiguo.setNombre("Inscripcion 2025");
+        insc.setPlanMensualidad(mensual);
+        insc.setPlanPago(antiguo);
+
+        Factura mensualidad = new Factura();
+        mensualidad.setConcepto("MENSUALIDAD");
+        mensualidad.setInscripcion(insc);
+        Factura cuota = new Factura();
+        cuota.setConcepto("INSCRIPCION");
+        cuota.setInscripcion(insc);
+        Factura tienda = new Factura();
+        tienda.setConcepto("TIENDA");
+        tienda.setInscripcion(insc);
+        Factura rara = new Factura();
+        rara.setConcepto("OTRO");
+
+        assertEquals("Mensual 2026", DashboardFinanzasService.nombreDelPlan(mensualidad));
+        assertEquals("Inscripcion 2025", DashboardFinanzasService.nombreDelPlan(cuota));
+        assertEquals("Tienda", DashboardFinanzasService.nombreDelPlan(tienda));
+        assertEquals("Otros cobros", DashboardFinanzasService.nombreDelPlan(rara));
+        assertEquals("Sin plan asociado", DashboardFinanzasService.nombreDelPlan(new Factura()));
     }
 }

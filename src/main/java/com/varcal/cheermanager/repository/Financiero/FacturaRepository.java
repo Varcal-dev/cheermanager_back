@@ -54,6 +54,16 @@ public interface FacturaRepository extends JpaRepository<Factura, Integer> {
     // Facturas vigentes (las anuladas no cuentan en cartera ni en los dashboards).
     List<Factura> findByAnuladaFalse();
 
+    /**
+     * Base de la morosidad por plan: facturas vigentes emitidas desde {@code desde} MAS toda la que siga en mora sin
+     * importar su antiguedad (para que la suma de "en mora" coincida con la cartera). Trae inscripcion y planes en la
+     * misma consulta (sin una consulta por factura).
+     */
+    @Query("SELECT f FROM Factura f LEFT JOIN FETCH f.inscripcion i LEFT JOIN FETCH i.planMensualidad "
+            + "LEFT JOIN FETCH i.planPago WHERE f.anulada = false AND (f.fechaEmision >= :desde "
+            + "OR (f.fechaVencimiento < :hoy AND f.total > " + PAGADO_SQ + "))")
+    List<Factura> findParaMorosidad(@Param("desde") LocalDate desde, @Param("hoy") LocalDate hoy);
+
     // Listado completo trayendo persona y descuento en la MISMA consulta (evita una consulta por factura).
     @Query("SELECT f FROM Factura f JOIN FETCH f.persona LEFT JOIN FETCH f.descuento")
     List<Factura> findAllConDetalle();
