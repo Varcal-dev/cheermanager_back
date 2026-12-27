@@ -33,4 +33,15 @@ public class NivelCompetencia {
 
     @Column(name = "activo", nullable = false)
     private Boolean activo = true;
+
+    // Maximo de puntos de la rubrica del nivel (Prep 42.5, Elite 50, Novice 10 / 18). null = sin cierre.
+    @Column(name = "puntaje_maximo", precision = 6, scale = 2)
+    private java.math.BigDecimal puntajeMaximo;
+
+    // Solo Novice: % del maximo desde el que se clasifica "Excelente" / "Superior". Sin umbrales el nivel cierra sobre 100.
+    @Column(name = "umbral_excelente", precision = 5, scale = 2)
+    private java.math.BigDecimal umbralExcelente;
+
+    @Column(name = "umbral_superior", precision = 5, scale = 2)
+    private java.math.BigDecimal umbralSuperior;
 }

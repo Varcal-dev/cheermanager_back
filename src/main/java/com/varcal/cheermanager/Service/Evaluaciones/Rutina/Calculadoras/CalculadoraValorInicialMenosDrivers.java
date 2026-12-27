@@ -42,6 +42,9 @@ import com.varcal.cheermanager.Models.Evaluaciones.Rutina.SubCriterioRubrica;
 @Component
 public class CalculadoraValorInicialMenosDrivers implements CalculadoraSubCriterio {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.varcal.cheermanager.repository.Evaluaciones.Rutina.TopeSeccionNivelRepository topeSeccionRepo;
+
     private static final BigDecimal TOPE_STANDARD = new BigDecimal("0.3");
     private static final BigDecimal TOPE_ESPECIAL = new BigDecimal("0.1");
     private static final BigDecimal DEC_01 = new BigDecimal("0.1");
@@ -57,12 +60,14 @@ public class CalculadoraValorInicialMenosDrivers implements CalculadoraSubCriter
     public RegistroSubCriterio calcular(RegistroSubCriterioDTO dto,
             SubCriterioRubrica subCriterio, NivelCompetencia nivel, Integer cantidadAtletas) {
 
-        // El valor inicial de Ejecución viene como puntajeFinalManual (el juez
-        // lo tiene precargado según el sub-criterio: 4.0 o 2.0). Alternativamente
-        // el service lo puede precargar al armar el DTO — aquí solo lo leemos.
-        BigDecimal valorInicial = dto.getPuntajeFinalManual() != null
-                ? dto.getPuntajeFinalManual()
-                : BigDecimal.ZERO;
+        // El valor inicial (4.0 / 2.0) sale de la rubrica configurada para el nivel, no del cliente:
+        // lo que llegue en puntajeFinalManual se ignora.
+        BigDecimal valorInicial = topeSeccionRepo
+                .findByNivelIdAndSubCriterioIdOrderByOrdenDesc(nivel.getId(), subCriterio.getId()).stream()
+                .findFirst()
+                .map(t -> t.getValorPuntaje())
+                .orElseThrow(() -> new IllegalArgumentException("El sub-criterio '" + subCriterio.getNombre()
+                        + "' no tiene valor inicial configurado para el nivel " + nivel.getNombre() + "."));
 
         boolean esSubCriterioSaltos = subCriterio.getNombre() != null
                 && subCriterio.getNombre().toLowerCase().contains("salto");
@@ -77,8 +82,8 @@ public class CalculadoraValorInicialMenosDrivers implements CalculadoraSubCriter
                 BigDecimal deduccionBruta = nivelADeduccion(ded.getNivelDeduccion());
 
                 boolean esTopeEspecial =
-                        (esSubCriterioSaltos && "Sincronizacion".equalsIgnoreCase(ded.getNombreDriver()))
-                        || (esSubCriterioLanzamientos && "Altura".equalsIgnoreCase(ded.getNombreDriver()));
+                        (esSubCriterioSaltos && esDriver(ded.getNombreDriver(), "sincronizacion"))
+                        || (esSubCriterioLanzamientos && esDriver(ded.getNombreDriver(), "altura"));
 
                 BigDecimal topeAplicable = esTopeEspecial ? TOPE_ESPECIAL : TOPE_STANDARD;
                 BigDecimal deduccionFinal = deduccionBruta.min(topeAplicable);
@@ -111,6 +116,14 @@ public class CalculadoraValorInicialMenosDrivers implements CalculadoraSubCriter
                         valorInicial, totalDeduccion, registrosDeduccion.size());
         registro.setDetalleCalculo(detalle);
         return registro;
+    }
+
+    // Compara el driver sin tildes ni mayusculas ("Sincronización" y "sincronizacion" son el mismo driver).
+    private static boolean esDriver(String nombre, String esperado) {
+        if (nombre == null) return false;
+        String n = java.text.Normalizer.normalize(nombre.trim(), java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").replace('_', ' ');
+        return n.equalsIgnoreCase(esperado);
     }
 
     private BigDecimal nivelADeduccion(Integer nivelDeduccion) {

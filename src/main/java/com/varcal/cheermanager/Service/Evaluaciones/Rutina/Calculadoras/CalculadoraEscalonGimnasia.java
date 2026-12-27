@@ -154,10 +154,14 @@ public class CalculadoraEscalonGimnasia implements CalculadoraSubCriterio {
                     if (reg.getEscalonSeleccionadoId() == null) continue;
                     // El valor vive en EscalonDriverNivel — si la configuración lo tiene.
                     // Para Prep, este driver podría no existir para Gimnasia Estática.
-                    sumDriver = BigDecimal.valueOf(
-                            Boolean.TRUE.equals(reg.getEsNivelAlto())
-                                    ? tope.getValorNivelAlto().doubleValue()
-                                    : tope.getValorNivelBasico().doubleValue());
+                    BigDecimal valorMax = Boolean.TRUE.equals(reg.getEsNivelAlto())
+                            ? tope.getValorNivelAlto()
+                            : tope.getValorNivelBasico();
+                    if (valorMax == null) {
+                        throw new IllegalArgumentException("El driver '" + driver.getNombre() + "' de '"
+                                + subCriterio.getNombre() + "' no tiene valor configurado para el nivel " + nivel.getNombre() + ".");
+                    }
+                    sumDriver = valorMax;
                     break;
                 }
                 if (sumDriver.compareTo(tope.getTopeMaximo()) > 0) {

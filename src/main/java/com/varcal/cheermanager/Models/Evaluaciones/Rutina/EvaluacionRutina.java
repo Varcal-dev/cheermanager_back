@@ -83,6 +83,21 @@ public class EvaluacionRutina {
     @Column(name = "observaciones", length = 1000)
     private String observaciones;
 
+    // Cierre (ver CierreRutina): maximo del nivel al evaluar, % del maximo, deducciones, puntaje final y banda.
+    @Column(name = "puntaje_maximo", precision = 6, scale = 2)
+    private BigDecimal puntajeMaximo;
+    @Column(name = "porcentaje", precision = 6, scale = 2)
+    private BigDecimal porcentaje;
+    @Column(name = "deducciones_total", precision = 6, scale = 2)
+    private BigDecimal deduccionesTotal;
+    @Column(name = "puntaje_final", precision = 6, scale = 2)
+    private BigDecimal puntajeFinal;
+    @Column(name = "banda", length = 30)
+    private String banda;
+
+    @OneToMany(mappedBy = "evaluacionRutina", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<EvaluacionRutinaDeduccion> deducciones;
+
     @OneToMany(mappedBy = "evaluacionRutina", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<RegistroSubCriterio> registros;
 }
