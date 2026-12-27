@@ -32,10 +32,22 @@ public class ReportesController {
     private final ExportesService exportes;
     private final AnalisisService analisis;
 
-    public ReportesController(ReportesService reportes, ExportesService exportes, AnalisisService analisis) {
+    private final com.varcal.cheermanager.Service.Auth.UsuarioService usuarios;
+
+    public ReportesController(ReportesService reportes, ExportesService exportes, AnalisisService analisis,
+            com.varcal.cheermanager.Service.Auth.UsuarioService usuarios) {
         this.reportes = reportes;
         this.exportes = exportes;
         this.analisis = analisis;
+        this.usuarios = usuarios;
+    }
+
+    /** Mismo criterio que el inicio: el dinero cobrado solo lo ve quien tiene permiso de finanzas. */
+    private boolean puedeVerDinero() {
+        var permisos = usuarios.obtenerPermisos(
+                com.varcal.cheermanager.Utils.AuthenticatedUserUtil.getCurrentUserId().intValue());
+        return permisos.contains("ver_dash_finanzas") || permisos.contains("ver_factura")
+                || permisos.contains("generar_reporte_financiero");
     }
 
     /** Analisis historico mensual: altas, asistencia, retencion, evaluaciones, cobrado y deportistas en riesgo. */
@@ -44,7 +56,8 @@ public class ReportesController {
     public AnalisisService.Analisis analisis(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
-        return analisis.analizar(desde, hasta, SuscripcionService.hoy());
+        AnalisisService.Analisis a = analisis.analizar(desde, hasta, SuscripcionService.hoy());
+        return puedeVerDinero() ? a : a.sinDinero();
     }
 
     @GetMapping("/reportes/financiero")

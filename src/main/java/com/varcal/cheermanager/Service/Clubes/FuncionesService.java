@@ -64,6 +64,7 @@ public class FuncionesService {
             new Regla("/api/ranking", "RANKING", false),
             new Regla("/api/entrenador-gestion", "GESTION_ENTRENADORES", false),
             new Regla("/api/productos", "TIENDA", false),
+            new Regla("/api/inventario/margen", "TIENDA", false),
             new Regla("/api/producto-variantes", "TIENDA", false),
             new Regla("/api/categorias-producto", "TIENDA", false),
             new Regla("/api/movimientos-inventario", "TIENDA", false),
