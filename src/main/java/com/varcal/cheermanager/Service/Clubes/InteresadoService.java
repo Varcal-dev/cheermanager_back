@@ -45,7 +45,7 @@ public class InteresadoService {
     public record Fila(Integer id, Tipo tipo, Estado estado, String contactoNombre, String contactoCorreo,
             String contactoTelefono, String deportistaNombre, LocalDate deportistaNacimiento, int edad,
             String experiencia, String mensaje, Integer grupoId, LocalDate fechaPrueba, String notas,
-            LocalDateTime fechaCreacion, Integer posicionEspera) {
+            LocalDateTime fechaCreacion, Integer posicionEspera, Integer deportistaId) {
     }
 
     public record Resumen(Map<Estado, Integer> porEstado, int enEspera, List<Fila> items) {
@@ -114,7 +114,8 @@ public class InteresadoService {
         i.setFechaCreacion(ahora());
         i.setFechaActualizacion(ahora());
         return TenantContext.<Boolean>runAs(club.getId(), () -> {
-            if (repo.existsByContactoCorreoIgnoreCaseAndDeportistaNombreIgnoreCase(i.getContactoCorreo(), dep)) return false;
+            if (repo.existsByContactoCorreoIgnoreCaseAndDeportistaNombreIgnoreCaseAndEstadoNotIn(i.getContactoCorreo(), dep,
+                    List.of(Estado.INSCRITO, Estado.DESCARTADO))) return false;
             repo.save(i);
             return true;
         });
@@ -139,7 +140,7 @@ public class InteresadoService {
             filas.add(new Fila(i.getId(), i.getTipo(), i.getEstado(), i.getContactoNombre(), i.getContactoCorreo(),
                     i.getContactoTelefono(), i.getDeportistaNombre(), i.getDeportistaNacimiento(),
                     i.getDeportistaNacimiento().until(hoy).getYears(), i.getExperiencia(), i.getMensaje(), i.getGrupoId(),
-                    i.getFechaPrueba(), i.getNotas(), i.getFechaCreacion(), posicion.get(i.getId())));
+                    i.getFechaPrueba(), i.getNotas(), i.getFechaCreacion(), posicion.get(i.getId()), i.getDeportistaId()));
         }
         return new Resumen(por, por.get(Estado.EN_ESPERA), filas);
     }
@@ -150,7 +151,15 @@ public class InteresadoService {
         if (a == null) throw new IllegalArgumentException("Nada que actualizar");
         Estado nuevo = a.estado() == null ? i.getEstado() : a.estado();
         LocalDate prueba = a.fechaPrueba() != null ? a.fechaPrueba() : i.getFechaPrueba();
-        if (a.fechaPrueba() != null && a.fechaPrueba().isBefore(hoy()) && nuevo == Estado.PRUEBA_AGENDADA) {
+        if (nuevo == Estado.INSCRITO && i.getEstado() != Estado.INSCRITO) {
+            throw new IllegalArgumentException("Para inscribirlo usa «Convertir en deportista»: crea la ficha con los datos del interesado");
+        }
+        if (i.getEstado() == Estado.INSCRITO && nuevo != Estado.INSCRITO) {
+            throw new IllegalArgumentException("Ya es deportista: no se puede devolver a otro estado");
+        }
+        // Solo se valida la fecha si cambia: editar las notas de una prueba ya pasada reenvia la misma fecha.
+        boolean fechaCambia = a.fechaPrueba() != null && !a.fechaPrueba().equals(i.getFechaPrueba());
+        if (fechaCambia && a.fechaPrueba().isBefore(hoy()) && nuevo == Estado.PRUEBA_AGENDADA) {
             throw new IllegalArgumentException("La clase de prueba no puede quedar en una fecha pasada");
         }
         if (nuevo == Estado.PRUEBA_AGENDADA && prueba == null) {

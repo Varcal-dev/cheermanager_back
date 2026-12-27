@@ -46,6 +46,8 @@ public class Interesado {
     @Column(name = "grupo_id") private Integer grupoId;
     @Column(name = "fecha_prueba") private LocalDate fechaPrueba;
     @Column(name = "notas", length = 500) private String notas;
+    /** Deportista creado a partir de este interesado (conversion). */
+    @Column(name = "deportista_id") private Integer deportistaId;
 
     @Column(name = "version_consentimiento", nullable = false, length = 20) private String versionConsentimiento;
     @Column(name = "fecha_consentimiento", nullable = false) private LocalDateTime fechaConsentimiento;
