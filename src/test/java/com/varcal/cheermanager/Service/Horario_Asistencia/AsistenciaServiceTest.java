@@ -112,6 +112,40 @@ class AsistenciaServiceTest {
     }
 
     @Test
+    void noSeRegistraAsistenciaDeUnaFechaFutura() {
+        LocalDate hoy = com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy();
+        LocalDate lunesFuturo = hoy.plusDays(14);
+        while (lunesFuturo.getDayOfWeek() != java.time.DayOfWeek.MONDAY) {
+            lunesFuturo = lunesFuturo.plusDays(1);
+        }
+        LocalDate f = lunesFuturo;
+        RuntimeException e = assertThrows(RuntimeException.class, () -> servicio.registrar(dto(10, f)));
+        assertTrue(e.getMessage().contains("futura"), e.getMessage());
+        verify(asistencias, never()).save(any(Asistencia.class));
+    }
+
+    @Test
+    void unDeportistaRetiradoNoRecibeAsistencia() {
+        Deportista retirado = deportista(12, "Eva", "Rios");
+        com.varcal.cheermanager.Models.Personas.EstadoPersona ep = new com.varcal.cheermanager.Models.Personas.EstadoPersona();
+        ep.setEstado("Retirado");
+        retirado.setEstado(ep);
+        when(deportistas.findById(12)).thenReturn(Optional.of(retirado));
+        RuntimeException e = assertThrows(RuntimeException.class, () -> servicio.registrar(dto(12, LUNES)));
+        assertTrue(e.getMessage().contains("retirado"), e.getMessage());
+        verify(asistencias, never()).save(any(Asistencia.class));
+    }
+
+    @Test
+    void elPorcentajeCuentaTardeYDejaFueraLosJustificados() {
+        when(asistencias.countByDeportistaIdAndFechaBetween(10, LUNES, MARTES)).thenReturn(10L);
+        when(asistencias.contarPorDeportistaYEstadoEnRango(10, LUNES, MARTES, "Justificado")).thenReturn(2L);
+        when(asistencias.contarPorDeportistaYEstadoEnRango(10, LUNES, MARTES, "Presente")).thenReturn(5L);
+        when(asistencias.contarPorDeportistaYEstadoEnRango(10, LUNES, MARTES, "Tarde")).thenReturn(1L);
+        assertEquals(75.0, servicio.calcularPorcentajeAsistencia(10, LUNES, MARTES), 1e-9); // 6 de 8
+    }
+
+    @Test
     void registrarSinFechaSePideLaFecha() {
         RuntimeException e = assertThrows(RuntimeException.class, () -> servicio.registrar(dto(10, null)));
         assertEquals("Indica la fecha del entrenamiento", e.getMessage());

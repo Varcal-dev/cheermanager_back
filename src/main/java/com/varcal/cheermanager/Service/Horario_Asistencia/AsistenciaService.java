@@ -51,6 +51,8 @@ public class AsistenciaService {
                 .orElseThrow(() -> new RuntimeException("Estado de asistencia no encontrado con ID: " + dto.getEstadoAsistenciaId()));
 
         exigirFechaDelHorario(horario, dto.getFecha());
+        exigirNoFutura(dto.getFecha());
+        exigirNoRetirado(deportista);
 
         Asistencia asistencia = asistenciaRepository
                 .findByDeportistaIdAndHorarioIdAndFecha(dto.getDeportistaId(), dto.getHorarioId(), dto.getFecha())
@@ -79,6 +81,7 @@ public class AsistenciaService {
 
         // La fecha debe ser un dia en que el horario realmente entrena: si no, se rechaza todo el lote.
         exigirFechaDelHorario(horario, dto.getFecha());
+        exigirNoFutura(dto.getFecha());
 
         ResultadoRegistroMasivo resultado = new ResultadoRegistroMasivo();
 
@@ -89,6 +92,8 @@ public class AsistenciaService {
 
                 EstadoAsistencia estado = estadoAsistenciaRepository.findById(r.getEstadoAsistenciaId())
                         .orElseThrow(() -> new RuntimeException("Estado de asistencia no encontrado con ID: " + r.getEstadoAsistenciaId()));
+
+                exigirNoRetirado(deportista);
 
                 Asistencia asistencia = asistenciaRepository
                         .findByDeportistaIdAndHorarioIdAndFecha(r.getDeportistaId(), dto.getHorarioId(), dto.getFecha())
@@ -107,6 +112,20 @@ public class AsistenciaService {
         }
 
         return resultado;
+    }
+
+    /** No se toma asistencia de un entrenamiento que aun no ocurre. */
+    static void exigirNoFutura(LocalDate fecha) {
+        if (fecha != null && fecha.isAfter(com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy())) {
+            throw new RuntimeException("No se puede registrar asistencia de una fecha futura");
+        }
+    }
+
+    /** Un deportista retirado no figura en listas de asistencia (decision 10). */
+    static void exigirNoRetirado(Deportista d) {
+        if (d.getEstado() != null && "Retirado".equalsIgnoreCase(d.getEstado().getEstado())) {
+            throw new RuntimeException("El deportista esta retirado: no se le registra asistencia");
+        }
     }
 
     /** La asistencia solo se registra en fechas que caen en el dia de la semana del horario (calendario del grupo). */
@@ -163,15 +182,17 @@ public class AsistenciaService {
                 .collect(Collectors.toList());
     }
 
-    // Porcentaje de asistencias con estado "Presente" sobre el total de
+    // Porcentaje con la regla unica (Presente+Tarde; Justificado fuera) sobre el total de
     // registros del deportista en el rango. Si no hay ningún registro en el
     // rango, devuelve 0 en vez de lanzar división por cero.
     public double calcularPorcentajeAsistencia(Integer deportistaId, LocalDate desde, LocalDate hasta) {
-        long total = asistenciaRepository.countByDeportistaIdAndFechaBetween(deportistaId, desde, hasta);
-        if (total == 0) {
+        long total = asistenciaRepository.countByDeportistaIdAndFechaBetween(deportistaId, desde, hasta)
+                - asistenciaRepository.contarPorDeportistaYEstadoEnRango(deportistaId, desde, hasta, "Justificado");
+        if (total <= 0) {
             return 0.0;
         }
-        long presentes = asistenciaRepository.contarPorDeportistaYEstadoEnRango(deportistaId, desde, hasta, "Presente");
+        long presentes = asistenciaRepository.contarPorDeportistaYEstadoEnRango(deportistaId, desde, hasta, "Presente")
+                + asistenciaRepository.contarPorDeportistaYEstadoEnRango(deportistaId, desde, hasta, "Tarde");
         return (presentes * 100.0) / total;
     }
 
