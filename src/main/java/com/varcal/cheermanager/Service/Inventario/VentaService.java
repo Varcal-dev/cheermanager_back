@@ -161,7 +161,7 @@ public class VentaService {
         // Toda venta queda con su factura propia, a nombre de la persona compradora (del club o externa). Las ventas
         // a externos anteriores a esta regla no tienen persona ni factura: ver VentasExternas.
         Factura factura = new Factura();
-        factura.setNumeroFactura(facturaService.generarNumeroFacturaVenta());
+        factura.setNumeroFactura(facturaService.generarNumeroFacturaVenta(guardada.getFecha()));
         factura.setFechaEmision(guardada.getFecha());
         factura.setPersona(guardada.getPersona());
         factura.setDescripcion("Venta de tienda #" + guardada.getId()

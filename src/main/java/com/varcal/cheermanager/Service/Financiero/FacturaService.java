@@ -197,7 +197,12 @@ public class FacturaService {
 
     // Atajo con el prefijo por defecto ("FAC-VTA-<año>-") para las ventas de tienda.
     public String generarNumeroFacturaVenta() {
-        return generarNumeroFactura("FAC-VTA-" + Year.now().getValue() + "-");
+        return generarNumeroFacturaVenta(com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy());
+    }
+
+    /** Serie de ventas por ano de emision de la factura (la fecha de la venta), no por el ano en que se corre el codigo. */
+    public String generarNumeroFacturaVenta(LocalDate fechaEmision) {
+        return generarNumeroFactura("FAC-VTA-" + fechaEmision.getYear() + "-");
     }
 
     // ---------- Consultas (devuelven DTO plano) ----------

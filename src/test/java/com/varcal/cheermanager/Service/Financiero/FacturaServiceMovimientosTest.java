@@ -144,5 +144,7 @@ class FacturaServiceMovimientosTest {
         MundoFinanciero w = new MundoFinanciero();
         assertTrue(w.facturaService.generarNumeroFacturaVenta().startsWith("FAC-VTA-" + Year.now().getValue() + "-"));
         assertEquals("FAC-2030-0001", w.facturaService.generarNumeroFactura("FAC-2030-"));
+        // La serie de ventas sigue el ano de emision, no el de hoy.
+        assertTrue(w.facturaService.generarNumeroFacturaVenta(java.time.LocalDate.of(2029, 12, 31)).startsWith("FAC-VTA-2029-"));
     }
 }
