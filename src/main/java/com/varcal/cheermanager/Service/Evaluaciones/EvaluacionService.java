@@ -46,6 +46,14 @@ public class EvaluacionService {
     @Autowired
     private DeportistaPerteneceGrupoRepository grupoDeportistaRepository;
 
+    // Opcional: deja rastro de correcciones y borrados (antes alteraban el pasado sin dejar nada).
+    private com.varcal.cheermanager.Service.Funcionalidad.AuditoriaService auditoria;
+
+    @Autowired(required = false)
+    void setAuditoria(com.varcal.cheermanager.Service.Funcionalidad.AuditoriaService auditoria) {
+        this.auditoria = auditoria;
+    }
+
     @Transactional
     public EvaluacionResponseDTO registrar(EvaluacionDTO dto) {
         Deportista deportista = deportistaRepository.findById(dto.getDeportistaId())
@@ -59,6 +67,9 @@ public class EvaluacionService {
 
     /** Valida (escala, fecha, duplicado del mismo dia) y guarda una evaluacion nueva. */
     private Evaluacion guardarNueva(Deportista deportista, CriterioEvaluacion criterio, LocalDate fechaIn, Integer puntaje) {
+        if (deportista.getEstado() != null && "Retirado".equalsIgnoreCase(deportista.getEstado().getEstado())) {
+            throw new IllegalStateException("El deportista esta retirado: no se le registran evaluaciones");
+        }
         EvaluacionReglas.validarPuntaje(puntaje);
         LocalDate fecha = EvaluacionReglas.validarFecha(fechaIn, com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy());
         if (evaluacionRepository.existsByDeportistaIdAndCriterioEvaluacionIdAndFecha(deportista.getId(),
@@ -138,9 +149,15 @@ public class EvaluacionService {
                 e.getDeportista().getId(), e.getCriterioEvaluacion().getId(), fecha, id)) {
             throw new IllegalStateException("Ya existe otra evaluacion de este criterio para el deportista en esa fecha");
         }
+        String antes = e.getFecha() + " / " + e.getPuntajeObtenido();
         e.setFecha(fecha);
         e.setPuntajeObtenido(dto.getPuntajeObtenido());
-        return toResponseDTO(evaluacionRepository.save(e));
+        Evaluacion guardada = evaluacionRepository.save(e);
+        if (auditoria != null) {
+            auditoria.registrarEvento("evaluaciones", com.varcal.cheermanager.Models.Funcionalidad.Auditoria.AccionEnum.UPDATE,
+                    id, antes, fecha + " / " + dto.getPuntajeObtenido());
+        }
+        return toResponseDTO(guardada);
     }
 
     // S7: filtros opcionales + paginacion (la pantalla de Evaluaciones ya no baja todo el historial del club).
@@ -249,11 +266,17 @@ public class EvaluacionService {
         return promedio != null ? promedio : 0.0;
     }
 
+    @Transactional
     public void eliminar(Integer id) {
-        if (!evaluacionRepository.existsById(id)) {
-            throw new RuntimeException("Evaluacion no encontrada con ID: " + id);
-        }
+        Evaluacion e = evaluacionRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Evaluacion no encontrada con ID: " + id));
+        String antes = "deportista " + e.getDeportista().getId() + ", criterio " + e.getCriterioEvaluacion().getId()
+                + ", " + e.getFecha() + " / " + e.getPuntajeObtenido();
         evaluacionRepository.deleteById(id);
+        if (auditoria != null) {
+            auditoria.registrarEvento("evaluaciones", com.varcal.cheermanager.Models.Funcionalidad.Auditoria.AccionEnum.DELETE,
+                    id, antes, null);
+        }
     }
 
     private EvaluacionResponseDTO toResponseDTO(Evaluacion e) {

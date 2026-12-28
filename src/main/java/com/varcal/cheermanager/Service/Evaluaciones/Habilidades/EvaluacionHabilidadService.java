@@ -99,6 +99,9 @@ public class EvaluacionHabilidadService {
         }
         Deportista deportista = deportistas.findById(s.deportistaId())
                 .orElseThrow(() -> new IllegalArgumentException("Deportista no encontrado."));
+        if (deportista.getEstado() != null && "Retirado".equalsIgnoreCase(deportista.getEstado().getEstado())) {
+            throw new IllegalArgumentException("El deportista esta retirado: no se le registran evaluaciones.");
+        }
         HabilidadCatalogo habilidad = catalogo.findById(s.habilidadId())
                 .filter(h -> Boolean.TRUE.equals(h.getActivo()))
                 .orElseThrow(() -> new IllegalArgumentException("Habilidad no encontrada."));
@@ -174,8 +177,54 @@ public class EvaluacionHabilidadService {
             dh.setUltimoPuntaje(puntaje);
             dh.setEstado(estado);
         }
-        estados.save(dh);
+        try {
+            estados.save(dh);
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            // Dos evaluaciones simultaneas de la misma habilidad crean el estado a la vez (uk_dep_habilidad).
+            throw new IllegalStateException("Se registro otra evaluacion de esta habilidad al mismo tiempo. Vuelve a intentarlo.");
+        }
         return new Resultado(ev.getId(), inicial, total.setScale(1), puntaje, dh.getEstado());
+    }
+
+    /**
+     * Anula una evaluacion mal digitada: no se borra (queda quien, cuando y por que) y el estado de la habilidad
+     * del deportista (total, mejor puntaje, ultimo puntaje y estado) se recalcula con las evaluaciones vigentes.
+     */
+    @Transactional
+    public void anular(Integer evaluacionId, String motivo, Integer usuarioId) {
+        if (motivo == null || motivo.trim().length() < 3) {
+            throw new IllegalArgumentException("Indica el motivo de la anulación.");
+        }
+        if (motivo.trim().length() > 300) {
+            throw new IllegalArgumentException("El motivo no puede pasar de 300 caracteres.");
+        }
+        EvaluacionHabilidad ev = evaluaciones.findById(evaluacionId)
+                .orElseThrow(() -> new IllegalArgumentException("Evaluación no encontrada."));
+        if (Boolean.TRUE.equals(ev.getAnulada())) {
+            throw new IllegalArgumentException("La evaluación ya está anulada.");
+        }
+        ev.setAnulada(true);
+        ev.setMotivoAnulacion(motivo.trim());
+        ev.setAnuladaPor(usuarioId);
+        ev.setAnuladaEn(java.time.LocalDateTime.now());
+        evaluaciones.save(ev);
+
+        Integer depId = ev.getDeportista().getId();
+        Integer habId = ev.getHabilidad().getId();
+        List<EvaluacionHabilidad> vigentes = evaluaciones.vigentes(depId, habId);
+        DeportistaHabilidad dh = estados.findByDeportistaIdAndHabilidadId(depId, habId).orElse(null);
+        if (dh == null) return;
+        if (vigentes.isEmpty()) {
+            estados.delete(dh);
+            return;
+        }
+        EvaluacionHabilidad ultima = vigentes.get(vigentes.size() - 1);
+        dh.setTotalEvaluaciones(vigentes.size());
+        dh.setMejorPuntaje(vigentes.stream().map(EvaluacionHabilidad::getPuntaje).max(BigDecimal::compareTo).orElse(BigDecimal.ZERO));
+        dh.setUltimoPuntaje(ultima.getPuntaje());
+        dh.setFechaUltima(ultima.getFecha());
+        dh.setEstado(estadoPara(ultima.getPuntaje(), ultima.getValorInicial()));
+        estados.save(dh);
     }
 
     static String estadoPara(BigDecimal puntaje, BigDecimal inicial) {
