@@ -115,7 +115,7 @@ class AsignacionEntrenadorServiceTest {
     }
 
     @Test
-    void actualizarCambiaElRolYUnaFechaFinVaciaReabreLaAsignacion() {
+    void actualizarCambiaElRolYNoReabreUnaAsignacionCerrada() {
         GrupoEntrenador a = new GrupoEntrenador();
         a.setGrupo(grupoA);
         a.setRol("Auxiliar");
@@ -129,7 +129,37 @@ class AsignacionEntrenadorServiceTest {
         AsignacionEntrenadorResponseDTO r = servicio.actualizarAsignacionEntrenador(3, dto);
 
         assertEquals("Principal", r.getRol());
-        assertNull(r.getFechaFin());
+        assertEquals(LocalDate.of(2026, 6, 1), r.getFechaFin());
+    }
+
+    @Test
+    void actualizarRechazaUnaFechaFinAnteriorAlInicio() {
+        GrupoEntrenador a = new GrupoEntrenador();
+        a.setGrupo(grupoA);
+        a.setFechaInicio(LocalDate.of(2026, 6, 1));
+        when(asignaciones.findById(4)).thenReturn(Optional.of(a));
+        AsignacionEntrenadorUpdateDTO dto = new AsignacionEntrenadorUpdateDTO();
+        dto.setFechaFin("2026-05-01");
+        assertThrows(RuntimeException.class, () -> servicio.actualizarAsignacionEntrenador(4, dto));
+    }
+
+    @Test
+    void noSeAsignaAUnEntrenadorRetiradoNiConFinAnteriorAlInicio() {
+        AsignacionEntrenadorDTO dto = new AsignacionEntrenadorDTO();
+        dto.setEntrenadorId(5);
+        dto.setGrupoId(1);
+        dto.setFechaInicio("2026-12-01");
+        Entrenador retirado = new Entrenador();
+        com.varcal.cheermanager.Models.Personas.EstadoPersona ep = new com.varcal.cheermanager.Models.Personas.EstadoPersona();
+        ep.setEstado("Retirado");
+        retirado.setEstado(ep);
+        when(entrenadores.findById(5)).thenReturn(Optional.of(retirado));
+        assertThrows(RuntimeException.class, () -> servicio.asignarEntrenadorAGrupo(dto));
+
+        when(entrenadores.findById(5)).thenReturn(Optional.of(new Entrenador()));
+        dto.setFechaFin("2026-11-01");
+        assertThrows(RuntimeException.class, () -> servicio.asignarEntrenadorAGrupo(dto));
+        verify(asignaciones, never()).save(any(GrupoEntrenador.class));
     }
 
     @Test
