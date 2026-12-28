@@ -19,6 +19,22 @@ public class EvaluacionRutinaResponseDTO {
     private BigDecimal puntajeTotal;
     private String observaciones;
     private List<RegistroSubCriterioResponseDTO> registros;
+    // Cierre; null en evaluaciones guardadas antes del cierre o en niveles sin puntaje maximo.
+    private BigDecimal puntajeMaximo;
+    private BigDecimal porcentaje;
+    private BigDecimal deduccionesTotal;
+    private BigDecimal puntajeFinal;
+    private String banda;
+    private List<DeduccionResultadoDTO> deducciones;
+
+    @Data
+    public static class DeduccionResultadoDTO {
+        private String tipo;
+        private String descripcion;
+        private Integer cantidad;
+        private BigDecimal puntosUnitarios;
+        private BigDecimal total;
+    }
 
     @Data
     public static class RegistroSubCriterioResponseDTO {

@@ -214,18 +214,13 @@ public class CalculadoraEscalonHabilidadesGrupos implements CalculadoraSubCriter
                     if (reg.getEscalonSeleccionadoId() == null) continue;
                     List<EscalonDriverNivel> escalones = escalonDriverRepo
                             .findByDriverIdAndNivelIdOrderByOrden(driver.getId(), nivel.getId());
-                    escalones.stream()
-                            .filter(e -> e.getId().equals(reg.getEscalonSeleccionadoId()))
-                            .findFirst()
-                            .ifPresent(e -> {
-                                // Evitar lambdas con variables no efectivamente finales.
-                            });
-                    // Buscar el escalón seleccionado y tomar su valor.
+                    // El escalon elegido debe existir para este driver y nivel (el service ya lo valida).
                     BigDecimal valorEscalon = escalones.stream()
                             .filter(e -> e.getId().equals(reg.getEscalonSeleccionadoId()))
                             .map(EscalonDriverNivel::getValor)
                             .findFirst()
-                            .orElse(BigDecimal.ZERO);
+                            .orElseThrow(() -> new IllegalArgumentException("El escalon " + reg.getEscalonSeleccionadoId()
+                                    + " no es valido para el driver '" + driver.getNombre() + "'."));
                     sumDriver = sumDriver.add(valorEscalon);
                     break; // Solo hay un escalón de Participación Máxima por registro.
                 }

@@ -1,5 +1,6 @@
 package com.varcal.cheermanager.DTO.Evaluaciones.Rutina;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 
 import java.math.BigDecimal;
@@ -25,6 +26,27 @@ public class EvaluacionRutinaDTO {
     private String observaciones;
     @NotNull(message = "Indica los registros de la rubrica")
     private List<RegistroSubCriterioDTO> registros;
+    // Caidas, seguridad y tiempo: se restan sobre 100 al cerrar (no aplica a niveles con banda).
+    @Valid
+    private List<DeduccionRutinaDTO> deducciones;
+
+    @Data
+    public static class DeduccionRutinaDTO {
+        // CAIDA | SEGURIDAD | TIEMPO | OTRA
+        @NotNull(message = "Indica el tipo de deduccion")
+        private String tipo;
+        @Size(max = 200, message = "La descripcion admite maximo 200 caracteres")
+        private String descripcion;
+        @NotNull(message = "Indica la cantidad de la deduccion")
+        @Min(value = 1, message = "La cantidad de la deduccion debe ser al menos 1")
+        @Max(value = 50, message = "La cantidad de la deduccion es demasiado alta")
+        private Integer cantidad;
+        // Puntos que resta cada vez (positivo), sobre la escala de 100.
+        @NotNull(message = "Indica los puntos de la deduccion")
+        @DecimalMin(value = "0.01", message = "Los puntos de la deduccion deben ser mayores a 0")
+        @DecimalMax(value = "100", message = "Los puntos de la deduccion no pueden superar 100")
+        private BigDecimal puntosUnitarios;
+    }
 
     @Data
     public static class RegistroSubCriterioDTO {
