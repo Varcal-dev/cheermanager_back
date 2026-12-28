@@ -54,6 +54,17 @@ public class HabilidadController {
         return ResponseEntity.ok(servicio.historial(deportistaId, habilidadId));
     }
 
+    @DeleteMapping("/evaluaciones/{id}")
+    @RequiresPermission("eliminar_evaluacion")
+    public ResponseEntity<?> anular(@PathVariable Integer id, @RequestParam String motivo) {
+        try {
+            servicio.anular(id, motivo, AuthenticatedUserUtil.getCurrentUserId().intValue());
+            return ResponseEntity.noContent().build();
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", ErrorPublico.de(e)));
+        }
+    }
+
     @PostMapping("/evaluar")
     @RequiresPermission("registrar_evaluacion")
     public ResponseEntity<?> evaluar(@RequestBody EvaluacionHabilidadService.Solicitud solicitud) {

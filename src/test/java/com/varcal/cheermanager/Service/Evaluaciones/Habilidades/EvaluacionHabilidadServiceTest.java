@@ -31,6 +31,7 @@ class EvaluacionHabilidadServiceTest {
     List<EvaluacionHabilidad> evals;
     List<EvaluacionHabilidadDriver> drivers;
     List<DeportistaHabilidad> estados;
+    Deportista dep;
 
     static HabilidadCatalogo hab(int id, String nivel, String cat, boolean activa) {
         HabilidadCatalogo h = new HabilidadCatalogo();
@@ -48,6 +49,7 @@ class EvaluacionHabilidadServiceTest {
         estados = new ArrayList<>();
         Deportista d = new Deportista();
         d.setId(7);
+        dep = d;
         List<HabilidadCatalogo> cat = List.of(hab(1, "N1", "ELEVACION", true), hab(2, "N1", "GIMNASIA_CARRERA", true),
                 hab(3, "N3", "LANZAMIENTO", true), hab(4, "N2", "ELEVACION", false), hab(5, "N2", "GIMNASIA_ESTATICA", true));
         Repo deportistas = new Repo().on("findById", a -> Optional.ofNullable(((Integer) a[0]) == 7 ? d : null));
@@ -56,6 +58,9 @@ class EvaluacionHabilidadServiceTest {
                 .on("findByActivoTrueOrderById", a -> cat.stream().filter(HabilidadCatalogo::getActivo).toList());
         Repo ev = new Repo()
                 .on("save", a -> { EvaluacionHabilidad e = (EvaluacionHabilidad) a[0]; e.setId(evals.size() + 1); evals.add(e); return e; })
+                .on("findById", a -> evals.stream().filter(x -> x.getId().equals(a[0])).findFirst())
+                .on("vigentes", a -> evals.stream().filter(x -> !Boolean.TRUE.equals(x.getAnulada()))
+                        .sorted((x, y) -> x.getFecha().compareTo(y.getFecha())).toList())
                 .on("findByDeportistaIdAndHabilidadIdOrderByFechaDescIdDesc", a -> evals.stream()
                         .sorted((x, y) -> y.getFecha().compareTo(x.getFecha())).toList());
         Repo dr = new Repo()
@@ -65,6 +70,7 @@ class EvaluacionHabilidadServiceTest {
                 .on("findByDeportistaIdAndHabilidadId", a -> estados.stream()
                         .filter(x -> x.getHabilidad().getId().equals(a[1])).findFirst())
                 .on("findByDeportistaId", a -> estados)
+                .on("delete", a -> { estados.remove(a[0]); return null; })
                 .on("save", a -> { DeportistaHabilidad e = (DeportistaHabilidad) a[0]; if (!estados.contains(e)) estados.add(e); return e; });
         return new EvaluacionHabilidadService(Fakes.proxy(HabilidadCatalogoRepository.class, catalogo),
                 Fakes.proxy(DeportistaHabilidadRepository.class, st), Fakes.proxy(EvaluacionHabilidadRepository.class, ev),
@@ -185,5 +191,44 @@ class EvaluacionHabilidadServiceTest {
         assertEquals(4, s.driversDe("elevacion").size());
         assertEquals(3, s.driversDe("LANZAMIENTO").size());
         assertThrows(IllegalArgumentException.class, () -> s.driversDe("saltos"));
+    }
+
+    @Test
+    void anular_recalcula_el_estado_con_las_evaluaciones_vigentes() {
+        EvaluacionHabilidadService s = servicio();
+        s.evaluar(sol(1, LocalDate.now().minusDays(5)), 1); // 4.0 dominada
+        s.evaluar(sol(1, LocalDate.now().minusDays(1), new Deduccion("Flyer", 3), new Deduccion("Bases_Spotters", 3),
+                new Deduccion("Transiciones", 3), new Deduccion("Sincronizacion", 3)), 1); // 2.8
+        assertEquals(2, estados.get(0).getTotalEvaluaciones());
+        s.anular(1, "Mal digitada", 1);
+        DeportistaHabilidad dh = estados.get(0);
+        assertEquals(1, dh.getTotalEvaluaciones());
+        assertEquals(0, new BigDecimal("2.8").compareTo(dh.getMejorPuntaje()));
+        assertEquals("EN_DESARROLLO", dh.getEstado());
+    }
+
+    @Test
+    void anular_la_unica_evaluacion_quita_el_estado() {
+        EvaluacionHabilidadService s = servicio();
+        s.evaluar(sol(1, null), 1);
+        s.anular(1, "Era otro deportista", 1);
+        assertTrue(estados.isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> s.anular(1, "otra vez", 1));
+    }
+
+    @Test
+    void anular_exige_motivo() {
+        EvaluacionHabilidadService s = servicio();
+        s.evaluar(sol(1, null), 1);
+        assertThrows(IllegalArgumentException.class, () -> s.anular(1, " ", 1));
+    }
+
+    @Test
+    void un_retirado_no_se_evalua() {
+        EvaluacionHabilidadService s = servicio();
+        com.varcal.cheermanager.Models.Personas.EstadoPersona e = new com.varcal.cheermanager.Models.Personas.EstadoPersona();
+        e.setEstado("Retirado");
+        dep.setEstado(e);
+        assertThrows(IllegalArgumentException.class, () -> s.evaluar(sol(1, null), 1));
     }
 }

@@ -50,4 +50,17 @@ public class EvaluacionHabilidad {
 
     @Column(name = "observaciones", length = 500)
     private String observaciones;
+
+    /** Anulada: no cuenta para el estado, el ranking ni el perfil, pero queda el rastro. */
+    @Column(name = "anulada", nullable = false)
+    private Boolean anulada = false;
+
+    @Column(name = "motivo_anulacion", length = 300)
+    private String motivoAnulacion;
+
+    @Column(name = "anulada_por")
+    private Integer anuladaPor;
+
+    @Column(name = "anulada_en")
+    private java.time.LocalDateTime anuladaEn;
 }
