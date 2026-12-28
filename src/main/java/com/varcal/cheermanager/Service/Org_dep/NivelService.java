@@ -22,13 +22,28 @@ public class NivelService {
     @Autowired
     private CategoriaNivelRepository categoriaNivelRepository;
 
+    @Autowired(required = false)
+    private com.varcal.cheermanager.repository.Personas.DeportistaRepository deportistaRepository;
+
     @SuppressWarnings("unused")
     @Autowired
     private EstadoCategoriaNivelRepository estadoCategoriaNivelRepository;
 
     // Crear nivel
     public Nivel crearNivel(Nivel nivel) {
+        String nombre = nombreValido(nivel.getNombre());
+        if (nivelRepository.existsByNombreIgnoreCase(nombre)) {
+            throw new IllegalStateException("Ya existe un nivel llamado '" + nombre + "'.");
+        }
+        nivel.setNombre(nombre);
         return nivelRepository.save(nivel);
+    }
+
+    private static String nombreValido(String n) {
+        if (n == null || n.isBlank()) {
+            throw new IllegalArgumentException("El nombre del nivel es obligatorio.");
+        }
+        return n.trim();
     }
 
     // Obtener todos los niveles
@@ -38,19 +53,32 @@ public class NivelService {
 
     // Obtener un nivel por su ID
     public Nivel obtenerNivelPorId(Integer id) {
-        return nivelRepository.findById(id).orElseThrow(() -> new RuntimeException("Nivel no encontrado"));
+        return nivelRepository.findById(id).orElseThrow(() ->
+                new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "Nivel no encontrado"));
     }
 
     // Actualizar un nivel
     public Nivel actualizarNivel(Integer id, Nivel nivelActualizado) {
         Nivel nivelExistente = obtenerNivelPorId(id);
-        nivelExistente.setNombre(nivelActualizado.getNombre());
+        String nombre = nombreValido(nivelActualizado.getNombre());
+        if (nivelRepository.existsByNombreIgnoreCaseAndIdNot(nombre, id)) {
+            throw new IllegalStateException("Ya existe otro nivel llamado '" + nombre + "'.");
+        }
+        nivelExistente.setNombre(nombre);
         return nivelRepository.save(nivelExistente);
     }
 
     // Eliminar un nivel
     public void eliminarNivel(Integer id) {
         Nivel nivelExistente = obtenerNivelPorId(id);
+        if (categoriaNivelRepository.existsByNivelId(id)) {
+            throw new IllegalStateException("No se puede eliminar el nivel '" + nivelExistente.getNombre()
+                    + "': tiene categorías. Elimina o mueve primero sus categorías.");
+        }
+        if (deportistaRepository != null && deportistaRepository.existsByNivelActualId(id)) {
+            throw new IllegalStateException("No se puede eliminar el nivel '" + nivelExistente.getNombre()
+                    + "': hay deportistas que lo tienen como nivel actual.");
+        }
         nivelRepository.delete(nivelExistente);
     }
 

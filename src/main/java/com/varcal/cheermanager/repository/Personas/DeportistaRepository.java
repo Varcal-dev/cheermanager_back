@@ -13,6 +13,8 @@ import com.varcal.cheermanager.Models.Personas.Deportista;
 
 @Repository
 public interface DeportistaRepository extends JpaRepository<Deportista, Integer> {
+    boolean existsByNivelActualId(Integer nivelActualId);
+
 
     @Query(value = "SELECT d.id, p.id, p.nombre, p.apellidos, p.direccion, p.telefono, " +
             "p.fecha_nacimiento, p.genero_id, g.genero, " +
