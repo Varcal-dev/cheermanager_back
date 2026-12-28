@@ -52,35 +52,21 @@ public class NivelController {
     @GetMapping("/{id}")
     @RequiresPermission("ver_nivel")
     public ResponseEntity<Nivel> obtenerNivelPorId(@PathVariable Integer id) {
-        try {
-            Nivel nivel = nivelService.obtenerNivelPorId(id);
-            return ResponseEntity.ok(nivel);
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+        return ResponseEntity.ok(nivelService.obtenerNivelPorId(id));
     }
 
     // Actualizar nivel
     @PutMapping("/{id}")
     @RequiresPermission("modificar_nivel")
     public ResponseEntity<Nivel> actualizarNivel(@PathVariable Integer id, @Valid @RequestBody Nivel nivel) {
-        try {
-            Nivel nivelActualizado = nivelService.actualizarNivel(id, nivel);
-            return ResponseEntity.ok(nivelActualizado);
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+        return ResponseEntity.ok(nivelService.actualizarNivel(id, nivel));
     }
 
     // Eliminar nivel
     @DeleteMapping("/{id}")
     @RequiresPermission("eliminar_nivel")
     public ResponseEntity<Void> eliminarNivel(@PathVariable Integer id) {
-        try {
-            nivelService.eliminarNivel(id);
-            return ResponseEntity.noContent().build();
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+        nivelService.eliminarNivel(id);
+        return ResponseEntity.noContent().build();
     }
 }

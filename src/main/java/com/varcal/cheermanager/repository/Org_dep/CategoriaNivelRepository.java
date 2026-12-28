@@ -10,4 +10,12 @@ public interface CategoriaNivelRepository extends JpaRepository<CategoriaNivel, 
 
     List<CategoriaNivel> findByNivelId(Integer id);
 
+    boolean existsByNivelId(Integer nivelId);
+
+    boolean existsByDivisionId(Integer divisionId);
+
+    boolean existsByNivelIdAndDivisionIdAndNombreIgnoreCase(Integer nivelId, Integer divisionId, String nombre);
+
+    boolean existsByNivelIdAndDivisionIdAndNombreIgnoreCaseAndIdNot(Integer nivelId, Integer divisionId, String nombre, Integer id);
+
 }
