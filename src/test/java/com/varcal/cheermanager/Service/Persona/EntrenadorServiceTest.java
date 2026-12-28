@@ -157,4 +157,27 @@ class EntrenadorServiceTest {
         verify(entrenadorRepo).save(entrenador);
         verify(userRepo, never()).save(any());
     }
+
+    @Test
+    void retirarCierraLasAsignacionesAbiertasDelEntrenador() {
+        var asig = mock(com.varcal.cheermanager.repository.Org_dep.GrupoEntrenadorRepository.class);
+        Fakes.inyectar(servicio, "asignaciones", asig);
+        Persona persona = new Persona();
+        Entrenador entrenador = new Entrenador();
+        entrenador.setPersona(persona);
+        when(entrenadorRepo.findById(4)).thenReturn(Optional.of(entrenador));
+        when(personas.estadoRetirado()).thenReturn(new EstadoPersona());
+        when(userRepo.findByPersona(persona)).thenReturn(Optional.empty());
+        var abierta = new com.varcal.cheermanager.Models.Org_dep.GrupoEntrenador();
+        var cerrada = new com.varcal.cheermanager.Models.Org_dep.GrupoEntrenador();
+        cerrada.setFechaFin(java.time.LocalDate.of(2026, 1, 1));
+        when(asig.findByEntrenadorIdOrderByFechaInicioDesc(4)).thenReturn(java.util.List.of(abierta, cerrada));
+
+        servicio.eliminarEntrenador(4);
+
+        assertNotNull(abierta.getFechaFin());
+        assertEquals(java.time.LocalDate.of(2026, 1, 1), cerrada.getFechaFin());
+        verify(asig).save(abierta);
+        verify(asig, never()).save(cerrada);
+    }
 }

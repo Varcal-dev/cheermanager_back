@@ -48,6 +48,9 @@ public class EntrenadorService {
     @Autowired
     private ReferenciasClub referencias;
 
+    @Autowired(required = false)
+    private com.varcal.cheermanager.repository.Org_dep.GrupoEntrenadorRepository asignaciones;
+
         // Método para registrar un entrenador
     // ==========================================
     // Este método recibe un DTO de Entrenador y lo convierte a una entidad
@@ -165,6 +168,17 @@ public class EntrenadorService {
 
         entrenador.setEstado(personaService.estadoRetirado());
         entrenadorRepository.save(entrenador);
+
+        // Un entrenador retirado no sigue en los grupos: se cierran sus asignaciones abiertas (horario y horas).
+        if (asignaciones != null) {
+            java.time.LocalDate hoy = com.varcal.cheermanager.Service.Clubes.SuscripcionService.hoy();
+            for (var a : asignaciones.findByEntrenadorIdOrderByFechaInicioDesc(id)) {
+                if (a.getFechaFin() == null) {
+                    a.setFechaFin(hoy);
+                    asignaciones.save(a);
+                }
+            }
+        }
 
         // Desactivar usuario (si lo tiene)
         userRepository.findByPersona(entrenador.getPersona()).ifPresent(usuario -> {

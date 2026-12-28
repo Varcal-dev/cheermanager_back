@@ -58,11 +58,21 @@ public class AsignacionEntrenadorService {
             GrupoEntrenador asignacion = new GrupoEntrenador();
             asignacion.setGrupo(grupo);
             asignacion.setEntrenador(entrenador);
-            asignacion.setFechaInicio(LocalDate.parse(dto.getFechaInicio()));
-            asignacion.setFechaFin(
-                    dto.getFechaFin() != null && !dto.getFechaFin().isEmpty()
-                            ? LocalDate.parse(dto.getFechaFin())
-                            : null);
+            if (entrenador.getEstado() != null && entrenador.getEstado().getEstado() != null
+                    && ("Retirado".equalsIgnoreCase(entrenador.getEstado().getEstado())
+                            || "Inactivo".equalsIgnoreCase(entrenador.getEstado().getEstado()))) {
+                throw new RuntimeException("El entrenador esta " + entrenador.getEstado().getEstado().toLowerCase()
+                        + ": no se le asignan grupos");
+            }
+            LocalDate inicio = LocalDate.parse(dto.getFechaInicio());
+            LocalDate fin = dto.getFechaFin() != null && !dto.getFechaFin().isEmpty()
+                    ? LocalDate.parse(dto.getFechaFin())
+                    : null;
+            if (fin != null && fin.isBefore(inicio)) {
+                throw new RuntimeException("La fecha de fin no puede ser anterior a la de inicio");
+            }
+            asignacion.setFechaInicio(inicio);
+            asignacion.setFechaFin(fin);
             asignacion.setRol(dto.getRol());
 
             grupoEntrenadorRepository.save(asignacion);
@@ -95,13 +105,16 @@ public class AsignacionEntrenadorService {
         if (dto.getRol() != null && !dto.getRol().isBlank()) {
             asignacion.setRol(dto.getRol());
         }
-        // fechaFin explícita en null limpia el campo (permite "reabrir" una
-        // asignación que se había cerrado por error); string vacío se trata
-        // igual que null por si el frontend manda "" en vez de omitir el campo.
-        asignacion.setFechaFin(
-                dto.getFechaFin() != null && !dto.getFechaFin().isBlank()
-                        ? LocalDate.parse(dto.getFechaFin())
-                        : null);
+        // Editar nunca reabre: sin fechaFin (null o vacia) la fecha queda como estaba. Una asignacion cerrada
+        // no vuelve a abrirse por aca (reaparecia en el horario y en la precarga de horas, y podia duplicar
+        // la asignacion activa del grupo): si el entrenador vuelve, se crea una asignacion nueva.
+        if (dto.getFechaFin() != null && !dto.getFechaFin().isBlank()) {
+            LocalDate fin = LocalDate.parse(dto.getFechaFin());
+            if (asignacion.getFechaInicio() != null && fin.isBefore(asignacion.getFechaInicio())) {
+                throw new RuntimeException("La fecha de fin no puede ser anterior a la de inicio");
+            }
+            asignacion.setFechaFin(fin);
+        }
 
         return toAsignacionResponseDTO(grupoEntrenadorRepository.save(asignacion));
     }
