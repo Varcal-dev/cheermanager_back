@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -149,8 +150,14 @@ public class HorasEntrenadorService {
             throw new IllegalArgumentException("El rango maximo es de " + MAX_DIAS_PRECARGA + " dias");
         }
         Set<String> existentes = new HashSet<>();
+        // Horas ya registradas por entrenador y dia (de cualquier origen): el tope de 12 h/dia tambien aplica aqui.
+        Map<String, BigDecimal> horasDelDia = new HashMap<>();
+        // Tramos que ya cubre cada entrenador en el dia con los grupos precargados en esta corrida: si dos grupos
+        // suyos se cruzan en el horario, el tramo comun se paga una sola vez.
+        Map<String, List<LocalTime[]>> cubierto = new HashMap<>();
         for (HoraEntrenador h : repo.findByFechaBetweenOrderByFechaDescIdDesc(desde, hasta)) {
             existentes.add(h.getEntrenadorId() + "|" + h.getGrupoId() + "|" + h.getFecha());
+            horasDelDia.merge(h.getEntrenadorId() + "|" + h.getFecha(), h.getHoras(), BigDecimal::add);
         }
         Map<Integer, List<HorarioEntrenamiento>> horariosDeGrupo = new HashMap<>();
         List<GrupoEntrenador> asignaciones = grupoEntrenadorRepository.findAll();
@@ -169,24 +176,41 @@ public class HorasEntrenadorService {
                         || (ge.getFechaFin() != null && d.isAfter(ge.getFechaFin()))) {
                     continue;
                 }
-                BigDecimal delDia = BigDecimal.ZERO;
+                String claveDia = e.getId() + "|" + d;
+                List<LocalTime[]> yaCubierto = cubierto.computeIfAbsent(claveDia, k -> new ArrayList<>());
+                List<LocalTime[]> nuevos = new ArrayList<>();
                 for (HorarioEntrenamiento he : horarios) {
                     var hr = he.getHorario();
                     if (hr.getDia() != null && hr.getDia().getId() == d.getDayOfWeek().getValue()
                             && hr.getHoraInicio() != null && hr.getHoraFin() != null
                             && hr.getHoraFin().isAfter(hr.getHoraInicio())) {
-                        long min = Duration.between(hr.getHoraInicio(), hr.getHoraFin()).toMinutes();
-                        delDia = delDia.add(BigDecimal.valueOf(min).divide(BigDecimal.valueOf(60), 2, RoundingMode.HALF_UP));
+                        nuevos.add(new LocalTime[] { hr.getHoraInicio(), hr.getHoraFin() });
                     }
                 }
-                if (delDia.signum() == 0) {
+                if (nuevos.isEmpty()) {
                     continue;
                 }
                 String clave = e.getId() + "|" + ge.getGrupo().getId() + "|" + d;
-                if (!existentes.add(clave)) {
+                if (existentes.contains(clave)) {
                     omitidas++;
                     continue;
                 }
+                List<LocalTime[]> todos = new ArrayList<>(yaCubierto);
+                todos.addAll(nuevos);
+                long minutosNuevos = minutosUnion(todos) - minutosUnion(yaCubierto);
+                BigDecimal delDia = BigDecimal.valueOf(minutosNuevos).divide(BigDecimal.valueOf(60), 2, RoundingMode.HALF_UP);
+                if (delDia.signum() == 0) {
+                    // Todo su horario ya estaba cubierto por otro grupo del mismo entrenador a la misma hora.
+                    omitidas++;
+                    continue;
+                }
+                if (horasDelDia.getOrDefault(claveDia, BigDecimal.ZERO).add(delDia).compareTo(MAX_HORAS_DIA) > 0) {
+                    omitidas++;
+                    continue;
+                }
+                existentes.add(clave);
+                yaCubierto.addAll(nuevos);
+                horasDelDia.merge(claveDia, delDia, BigDecimal::add);
                 repo.save(nueva(e.getId(), ge.getGrupo().getId(), d, delDia, "Horario del grupo " + ge.getGrupo().getNombre(),
                         "HORARIO", usuarioId));
                 creadas++;
@@ -194,6 +218,28 @@ public class HorasEntrenadorService {
             }
         }
         return new Precarga(creadas, omitidas, total);
+    }
+
+    /** Minutos que cubre la union de los tramos (los que se cruzan cuentan una sola vez). */
+    static long minutosUnion(List<LocalTime[]> tramos) {
+        List<LocalTime[]> orden = new ArrayList<>(tramos);
+        orden.sort((a, b) -> a[0].compareTo(b[0]));
+        long total = 0;
+        LocalTime ini = null, fin = null;
+        for (LocalTime[] t : orden) {
+            if (ini == null) {
+                ini = t[0];
+                fin = t[1];
+            } else if (!t[0].isAfter(fin)) {
+                if (t[1].isAfter(fin)) fin = t[1];
+            } else {
+                total += Duration.between(ini, fin).toMinutes();
+                ini = t[0];
+                fin = t[1];
+            }
+        }
+        if (ini != null) total += Duration.between(ini, fin).toMinutes();
+        return total;
     }
 
     private HoraEntrenador nueva(Integer entrenadorId, Integer grupoId, LocalDate fecha, BigDecimal horas,

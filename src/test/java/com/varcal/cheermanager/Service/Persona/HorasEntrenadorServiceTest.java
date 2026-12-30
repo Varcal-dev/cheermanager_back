@@ -173,6 +173,41 @@ class HorasEntrenadorServiceTest {
     }
 
     @Test
+    void precargaNoPagaDosVecesElTramoQueSeCruzaEntreGrupos() {
+        reiniciar();
+        Entrenador e = entrenador(1, "Activo");
+        asignar(e, 10, null, null);
+        asignar(e, 11, null, null); // segundo grupo del mismo entrenador
+        horario(2, "18:00:00", "20:00:00"); // ambos grupos tienen el mismo martes 18-20 (el fake devuelve el mismo horario)
+        Precarga p = service.precargar(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 8), 9);
+        assertEquals(1, p.creadas());
+        assertEquals(new BigDecimal("2.00"), p.horas());
+        assertEquals(1, p.omitidas());
+    }
+
+    @Test
+    void precargaRespetaElTopeDeDoceHorasPorDia() {
+        reiniciar();
+        Entrenador e = entrenador(1, "Activo");
+        asignar(e, 10, null, null);
+        horario(2, "18:00:00", "20:00:00");
+        // el martes 3 ya tiene 11 h registradas a mano: 2 h mas pasarian de 12
+        service.registrar(new Solicitud(1, LocalDate.of(2026, 11, 3), new BigDecimal("11"), null, null), 9);
+        Precarga p = service.precargar(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 8), 9);
+        assertEquals(0, p.creadas());
+        assertEquals(1, p.omitidas());
+    }
+
+    @Test
+    void minutosUnionCuentaUnaVezLosTramosQueSeCruzan() {
+        var a = new LocalTime[] { LocalTime.of(18, 0), LocalTime.of(20, 0) };
+        var b = new LocalTime[] { LocalTime.of(19, 0), LocalTime.of(21, 0) };
+        var c = new LocalTime[] { LocalTime.of(22, 0), LocalTime.of(23, 0) };
+        assertEquals(180 + 60, HorasEntrenadorService.minutosUnion(List.of(a, b, c)));
+        assertEquals(0, HorasEntrenadorService.minutosUnion(List.of()));
+    }
+
+    @Test
     void precargaRespetaEstadoVigenciaYLimites() {
         reiniciar();
         Entrenador activo = entrenador(1, "Activo");
