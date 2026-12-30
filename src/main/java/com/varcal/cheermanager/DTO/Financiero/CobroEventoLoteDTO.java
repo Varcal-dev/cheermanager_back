@@ -27,4 +27,6 @@ public class CobroEventoLoteDTO {
     private LocalDate fechaVencimiento;  // opcional: por defecto hoy + 10 dias
     private List<Integer> grupoIds;      // opcional: solo estos grupos (deben estar inscritos en el evento)
     private Boolean simular;             // true = vista previa, no crea facturas
+    // true = a quien tenga convenio vigente se le aplica su descuento sobre el monto (por defecto no se aplica).
+    private Boolean aplicarConvenio;
 }
