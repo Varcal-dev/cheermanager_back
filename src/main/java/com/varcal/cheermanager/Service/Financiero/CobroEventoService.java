@@ -59,27 +59,35 @@ public class CobroEventoService {
         this.facturaService = facturaService;
     }
 
+    private com.varcal.cheermanager.repository.Financiero.ConvenioRepository convenioRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setConvenioRepository(com.varcal.cheermanager.repository.Financiero.ConvenioRepository convenioRepository) {
+        this.convenioRepository = convenioRepository;
+    }
+
     @Transactional
     public CobroEventoLoteResultadoDTO cobrar(Integer eventoId, CobroEventoLoteDTO dto) {
         if (dto == null || dto.getMonto() == null || dto.getMonto().compareTo(BigDecimal.ZERO) <= 0) {
-            throw new RuntimeException("El monto por deportista debe ser mayor a cero");
+            throw new IllegalArgumentException("El monto por deportista debe ser mayor a cero");
         }
         boolean simular = Boolean.TRUE.equals(dto.getSimular());
         BigDecimal monto = dto.getMonto().setScale(2, RoundingMode.HALF_UP);
 
         Evento evento = eventoRepository.findByIdForUpdate(eventoId)
-                .orElseThrow(() -> new RuntimeException("Evento no encontrado"));
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.NOT_FOUND, "Evento no encontrado"));
 
         List<GrupoEvento> gruposEvento = grupoEventoRepository.findByEventoId(eventoId);
         if (gruposEvento.isEmpty()) {
-            throw new RuntimeException("El evento no tiene grupos inscritos: inscribe primero los grupos que participan");
+            throw new IllegalStateException("El evento no tiene grupos inscritos: inscribe primero los grupos que participan");
         }
         if (dto.getGrupoIds() != null && !dto.getGrupoIds().isEmpty()) {
             Set<Integer> inscritos = new HashSet<>();
             gruposEvento.forEach(ge -> inscritos.add(ge.getGrupoEntrenamiento().getId()));
             for (Integer gid : dto.getGrupoIds()) {
                 if (!inscritos.contains(gid)) {
-                    throw new RuntimeException("El grupo " + gid + " no esta inscrito en este evento");
+                    throw new IllegalArgumentException("El grupo " + gid + " no esta inscrito en este evento");
                 }
             }
             gruposEvento = gruposEvento.stream()
@@ -91,7 +99,7 @@ public class CobroEventoService {
         LocalDate vencimiento = dto.getFechaVencimiento() != null
                 ? dto.getFechaVencimiento() : FacturaService.calcularVencimiento(hoy);
         if (vencimiento.isBefore(hoy)) {
-            throw new RuntimeException("El vencimiento no puede ser anterior a hoy");
+            throw new IllegalArgumentException("El vencimiento no puede ser anterior a hoy");
         }
         String descripcion = dto.getDescripcion() != null && !dto.getDescripcion().isBlank()
                 ? dto.getDescripcion().trim() : "Evento: " + evento.getNombre();
@@ -110,6 +118,8 @@ public class CobroEventoService {
 
         Set<Integer> yaCobrados = new HashSet<>(facturaRepository.findPersonaIdsConCobroDeEvento(eventoId));
 
+        boolean aplicarConvenio = Boolean.TRUE.equals(dto.getAplicarConvenio());
+        BigDecimal valorTotal = BigDecimal.ZERO;
         List<Linea> cobrados = new ArrayList<>();
         List<Linea> omitidos = new ArrayList<>();
         int yaCobradosCount = 0;
@@ -130,24 +140,57 @@ public class CobroEventoService {
                 omitidos.add(new Linea(p.getId(), nombre, grupo, null, "Ya tiene un cobro vigente de este evento"));
                 continue;
             }
-            if (simular) {
-                cobrados.add(new Linea(p.getId(), nombre, grupo, null, null));
+            // Convenio vigente del deportista (misma regla que la mensualidad): descuento sobre el monto del evento.
+            BigDecimal montoDeportista = monto;
+            String nombreConvenio = null;
+            if (aplicarConvenio && convenioRepository != null && d.getConvenioId() != null) {
+                var cv = convenioRepository.findById(d.getConvenioId())
+                        .filter(c -> dentro(hoy, c.getFechaInicio(), c.getFechaFin())).orElse(null);
+                var ds = cv == null ? null : cv.getDescuento();
+                if (ds != null && Boolean.TRUE.equals(ds.getActivo()) && dentro(hoy, ds.getFechaInicio(), ds.getFechaFin())
+                        && ds.getPorcentaje() != null && ds.getPorcentaje().signum() > 0) {
+                    BigDecimal factor = BigDecimal.ONE.subtract(ds.getPorcentaje().divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP));
+                    montoDeportista = monto.multiply(factor).setScale(2, RoundingMode.HALF_UP);
+                    nombreConvenio = cv.getNombreEmpresa() + " (" + ds.getPorcentaje().stripTrailingZeros().toPlainString() + "%)";
+                }
+            }
+            if (montoDeportista.signum() <= 0) {
+                omitidos.add(new Linea(p.getId(), nombre, grupo, null, "El valor con descuento queda en cero", null, nombreConvenio));
                 continue;
             }
-            FacturaManualDTO f = new FacturaManualDTO();
-            f.setPersonaId(p.getId());
-            f.setConcepto("EVENTO");
-            f.setEventoId(eventoId);
-            f.setDescripcion(descripcion);
-            f.setTotal(monto);
-            f.setFechaEmision(hoy);
-            f.setFechaVencimiento(vencimiento);
-            FacturaResponseDTO creada = facturaService.crearManual(f);
-            cobrados.add(new Linea(p.getId(), nombre, grupo, creada.getNumeroFactura(), null));
+            if (simular) {
+                cobrados.add(new Linea(p.getId(), nombre, grupo, null, null, montoDeportista, nombreConvenio));
+                valorTotal = valorTotal.add(montoDeportista);
+                continue;
+            }
+            // Una persona que falla no tumba el lote: queda en "No se cobra a" con su motivo y se sigue con el resto.
+            // Un error de base de datos si se propaga (la transaccion ya no es confiable).
+            try {
+                FacturaManualDTO f = new FacturaManualDTO();
+                f.setPersonaId(p.getId());
+                f.setConcepto("EVENTO");
+                f.setEventoId(eventoId);
+                f.setDescripcion(nombreConvenio == null ? descripcion : descripcion + " - convenio " + nombreConvenio);
+                f.setTotal(montoDeportista);
+                f.setFechaEmision(hoy);
+                f.setFechaVencimiento(vencimiento);
+                FacturaResponseDTO creada = facturaService.crearManual(f);
+                cobrados.add(new Linea(p.getId(), nombre, grupo, creada.getNumeroFactura(), null, montoDeportista, nombreConvenio));
+                valorTotal = valorTotal.add(montoDeportista);
+            } catch (org.springframework.dao.DataAccessException ex) {
+                throw ex;
+            } catch (RuntimeException ex) {
+                omitidos.add(new Linea(p.getId(), nombre, grupo, null,
+                        "No se pudo crear la factura: " + com.varcal.cheermanager.config.ErrorPublico.de(ex), null, nombreConvenio));
+            }
         }
 
-        BigDecimal total = monto.multiply(BigDecimal.valueOf(cobrados.size()));
+        BigDecimal total = valorTotal.setScale(2, RoundingMode.HALF_UP);
         return new CobroEventoLoteResultadoDTO(simular, evento.getId(), evento.getNombre(), monto,
                 cobrados.size(), total, yaCobradosCount, cobrados, omitidos);
+    }
+
+    private static boolean dentro(LocalDate f, LocalDate ini, LocalDate fin) {
+        return (ini == null || !f.isBefore(ini)) && (fin == null || !f.isAfter(fin));
     }
 }

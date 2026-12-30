@@ -8,7 +8,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.varcal.cheermanager.config.ErrorPublico;
 import com.varcal.cheermanager.DTO.Financiero.CobroEventoLoteDTO;
 import com.varcal.cheermanager.Service.Financiero.CobroEventoService;
 import com.varcal.cheermanager.Utils.RequiresPermission;
@@ -27,10 +26,7 @@ public class CobroEventoController {
     @PostMapping
     @RequiresPermission("crear_factura")
     public ResponseEntity<?> cobrar(@PathVariable Integer eventoId, @jakarta.validation.Valid @RequestBody CobroEventoLoteDTO dto) {
-        try {
-            return ResponseEntity.ok(cobroEventoService.cobrar(eventoId, dto));
-        } catch (RuntimeException e) {
-            return ResponseEntity.status(409).body(ErrorPublico.de(e));
-        }
+        // Los errores de negocio (400/404/409) los responde el manejador global con su mensaje; los inesperados ya no se disfrazan de 409.
+        return ResponseEntity.ok(cobroEventoService.cobrar(eventoId, dto));
     }
 }
