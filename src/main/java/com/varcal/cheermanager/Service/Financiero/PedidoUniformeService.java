@@ -80,7 +80,11 @@ public class PedidoUniformeService {
     }
 
     public record Resumen(Integer id, String nombre, Integer grupoId, String grupo, BigDecimal valorPorDeportista,
-            Integer numeroCuotas, LocalDate primerVencimiento, LocalDate fechaCreacion, long deportistasFacturados) {
+            Integer numeroCuotas, LocalDate primerVencimiento, LocalDate fechaCreacion, long deportistasFacturados,
+            String estado) {
+    }
+
+    public record ResultadoAnulacion(Integer pedidoId, int facturasAnuladas, List<String> facturasConservadas) {
     }
 
     public record Linea(Integer personaId, String nombre, List<String> facturas, String motivo) {
@@ -186,8 +190,10 @@ public class PedidoUniformeService {
         List<Resumen> out = new ArrayList<>();
         for (PedidoUniforme p : pedidos.findAllByOrderByFechaCreacionDescIdDesc()) {
             String nombreGrupo = grupos.findById(p.getGrupoId()).map(GrupoEntrenamiento::getNombre).orElse("—");
-            long facturados = cobros.findByPedidoId(p.getId()).stream().map(PedidoUniformeCobro::getPersonaId)
-                    .distinct().count();
+            List<PedidoUniformeCobro> cs = cobros.findByPedidoId(p.getId());
+            Set<Integer> anuladas = idsAnuladas(cs);
+            long facturados = cs.stream().filter(c -> !anuladas.contains(c.getFacturaId()))
+                    .map(PedidoUniformeCobro::getPersonaId).distinct().count();
             out.add(resumen(p, nombreGrupo, facturados));
         }
         return out;
@@ -195,7 +201,48 @@ public class PedidoUniformeService {
 
     private static Resumen resumen(PedidoUniforme p, String grupo, long facturados) {
         return new Resumen(p.getId(), p.getNombre(), p.getGrupoId(), grupo, p.getValorPorDeportista(),
-                p.getNumeroCuotas(), p.getPrimerVencimiento(), p.getFechaCreacion(), facturados);
+                p.getNumeroCuotas(), p.getPrimerVencimiento(), p.getFechaCreacion(), facturados,
+                p.getEstado() == null ? "ACTIVO" : p.getEstado());
+    }
+
+    private Set<Integer> idsAnuladas(List<PedidoUniformeCobro> cs) {
+        Set<Integer> anuladas = new HashSet<>();
+        if (!cs.isEmpty()) {
+            for (Factura f : facturas.findAllById(cs.stream().map(PedidoUniformeCobro::getFacturaId).toList())) {
+                if (Boolean.TRUE.equals(f.getAnulada())) anuladas.add(f.getId());
+            }
+        }
+        return anuladas;
+    }
+
+    /**
+     * Anula el pedido: ya no se puede facturar y se anulan las facturas de cuotas que no tengan pagos
+     * confirmados. Las que si tienen pagos se conservan y se informan (se anulan a mano tras anular el pago).
+     * Cada factura se anula en su propia transaccion, asi una que no se pueda no deshace las demas.
+     */
+    public ResultadoAnulacion anular(Integer pedidoId, String motivo, Integer usuarioId) {
+        if (motivo == null || motivo.isBlank()) throw new IllegalArgumentException("Indique el motivo de la anulacion.");
+        PedidoUniforme p = pedidos.findById(pedidoId).orElseThrow(() -> new IllegalArgumentException("Pedido no encontrado."));
+        if ("ANULADO".equals(p.getEstado())) throw new IllegalStateException("El pedido ya esta anulado.");
+        List<PedidoUniformeCobro> cs = cobros.findByPedidoId(p.getId());
+        Set<Integer> anuladas = idsAnuladas(cs);
+        int anuladasAhora = 0;
+        List<String> conservadas = new ArrayList<>();
+        for (PedidoUniformeCobro c : cs) {
+            if (anuladas.contains(c.getFacturaId())) continue;
+            try {
+                facturaService.anular(c.getFacturaId(), "Pedido de uniforme anulado: " + motivo.trim());
+                anuladasAhora++;
+            } catch (IllegalStateException | IllegalArgumentException e) {
+                conservadas.add("Factura " + c.getFacturaId() + " (cuota " + c.getCuota() + "): " + e.getMessage());
+            }
+        }
+        p.setEstado("ANULADO");
+        p.setMotivoAnulacion(motivo.trim().length() > 255 ? motivo.trim().substring(0, 255) : motivo.trim());
+        p.setAnuladoPor(usuarioId);
+        p.setAnuladoEn(java.time.LocalDateTime.now());
+        pedidos.save(p);
+        return new ResultadoAnulacion(p.getId(), anuladasAhora, conservadas);
     }
 
     /** Valor de cada cuota: se reparte en partes iguales y la ultima absorbe el redondeo. */
@@ -214,8 +261,10 @@ public class PedidoUniformeService {
     /** Factura las cuotas del pedido a los deportistas activos del grupo (simular=true: solo vista previa). */
     @Transactional
     public Resultado facturar(Integer pedidoId, boolean simular) {
-        PedidoUniforme p = pedidos.findById(pedidoId)
+        // Con bloqueo: dos facturaciones simultaneas del mismo pedido no pueden duplicar las cuotas.
+        PedidoUniforme p = (simular ? pedidos.findById(pedidoId) : pedidos.findByIdForUpdate(pedidoId))
                 .orElseThrow(() -> new IllegalArgumentException("Pedido no encontrado."));
+        if ("ANULADO".equals(p.getEstado())) throw new IllegalStateException("El pedido esta anulado y no se puede facturar.");
         GrupoEntrenamiento g = grupo(p.getGrupoId());
         List<Deportista> activos = activosDelGrupo(p.getGrupoId());
         if (activos.isEmpty()) {
