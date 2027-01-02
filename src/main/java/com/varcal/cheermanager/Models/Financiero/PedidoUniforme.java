@@ -43,4 +43,17 @@ public class PedidoUniforme {
 
     @Column(name = "usuario_id")
     private Integer usuarioId;
+
+    /** ACTIVO o ANULADO. */
+    @Column(name = "estado", nullable = false, length = 10)
+    private String estado = "ACTIVO";
+
+    @Column(name = "motivo_anulacion", length = 255)
+    private String motivoAnulacion;
+
+    @Column(name = "anulado_por")
+    private Integer anuladoPor;
+
+    @Column(name = "anulado_en")
+    private java.time.LocalDateTime anuladoEn;
 }

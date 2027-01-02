@@ -48,6 +48,19 @@ public class PedidoUniformeController {
         }
     }
 
+    /** Anula el pedido y las facturas de sus cuotas que no tengan pagos confirmados. */
+    @PostMapping("/pedidos/{id}/anular")
+    @RequiresPermission("anular_factura")
+    public ResponseEntity<?> anular(@PathVariable Integer id, @RequestParam String motivo) {
+        try {
+            return ResponseEntity.ok(servicio.anular(id, motivo, AuthenticatedUserUtil.getCurrentUserId().intValue()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", ErrorPublico.de(e)));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(409).body(Map.of("message", ErrorPublico.de(e)));
+        }
+    }
+
     /** Factura las cuotas del pedido (simular=true: solo vista previa). Repetible: omite a quien ya tiene sus cuotas. */
     @PostMapping("/pedidos/{id}/facturar")
     @RequiresPermission("crear_factura")

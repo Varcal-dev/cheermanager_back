@@ -38,7 +38,16 @@ class PedidoUniformeServiceTest {
 
     static class FacturaFalsa extends FacturaService {
         final List<FacturaManualDTO> creadas = new ArrayList<>();
+        final List<Integer> anuladas = new ArrayList<>();
+        final java.util.Set<Integer> conPagos = new java.util.HashSet<>();
         FacturaFalsa() { super(null, null, null, null); }
+
+        @Override
+        public FacturaResponseDTO anular(Integer id, String motivo) {
+            if (conPagos.contains(id)) throw new IllegalStateException("La factura tiene pagos confirmados.");
+            anuladas.add(id);
+            return new FacturaResponseDTO();
+        }
 
         @Override
         public FacturaResponseDTO crearManual(FacturaManualDTO dto) {
@@ -97,6 +106,7 @@ class PedidoUniformeServiceTest {
         Repo peds = new Repo()
                 .on("save", a -> { PedidoUniforme p = (PedidoUniforme) a[0]; if (p.getId() == null) { p.setId(pedidos.size() + 1); pedidos.add(p); } return p; })
                 .on("findById", a -> pedidos.stream().filter(p -> p.getId().equals(a[0])).findFirst())
+                .on("findByIdForUpdate", a -> pedidos.stream().filter(p -> p.getId().equals(a[0])).findFirst())
                 .on("findAllByOrderByFechaCreacionDescIdDesc", a -> new ArrayList<>(pedidos));
         Repo cob = new Repo()
                 .on("save", a -> { cobros.add((PedidoUniformeCobro) a[0]); return a[0]; })
@@ -243,5 +253,39 @@ class PedidoUniformeServiceTest {
         vacio.crear(pedido("60000", 2), 1);
         assertThrows(IllegalStateException.class, () -> vacio.facturar(1, false));
         assertThrows(IllegalArgumentException.class, () -> vacio.facturar(99, false));
+    }
+
+    @Test
+    void facturados_no_cuenta_a_quien_solo_tiene_facturas_anuladas() {
+        PedidoUniformeService s = servicio();
+        miembros.add(miembro(1, 11, "Ana", "Activo"));
+        miembros.add(miembro(2, 12, "Beto", "Activo"));
+        s.crear(pedido("60000", 1), 1);
+        s.facturar(1, false);
+        assertEquals(2, s.listar().get(0).deportistasFacturados());
+        Factura f = new Factura();
+        f.setId(cobros.get(0).getFacturaId());
+        f.setAnulada(true);
+        facturasAnuladas.add(f);
+        assertEquals(1, s.listar().get(0).deportistasFacturados());
+    }
+
+    @Test
+    void anular_pedido_anula_facturas_sin_pagos_informa_las_que_no_y_bloquea_facturar() {
+        PedidoUniformeService s = servicio();
+        miembros.add(miembro(1, 11, "Ana", "Activo"));
+        miembros.add(miembro(2, 12, "Beto", "Activo"));
+        s.crear(pedido("60000", 1), 1);
+        s.facturar(1, false);
+        facturaService.conPagos.add(cobros.get(1).getFacturaId());
+        assertThrows(IllegalArgumentException.class, () -> s.anular(1, " ", 7));
+        PedidoUniformeService.ResultadoAnulacion r = s.anular(1, "Error de valor", 7);
+        assertEquals(1, r.facturasAnuladas());
+        assertEquals(1, r.facturasConservadas().size());
+        assertEquals("ANULADO", pedidos.get(0).getEstado());
+        assertEquals(7, pedidos.get(0).getAnuladoPor());
+        assertThrows(IllegalStateException.class, () -> s.facturar(1, false));
+        assertThrows(IllegalStateException.class, () -> s.anular(1, "otra vez", 7));
+        assertEquals("ANULADO", s.listar().get(0).estado());
     }
 }
